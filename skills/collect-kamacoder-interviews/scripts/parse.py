@@ -14,17 +14,22 @@ class Notes(HTMLParser):
         self.links = {}
         self.headings = []
         self.questions = []
+        self.images = []
         self.restricted = False
 
     def handle_starttag(self, tag, attrs):
-        if tag in 'area base br col embed hr img input link meta param source track wbr'.split():
-            return
         a = dict(attrs)
         parent = self.stack[-1] if self.stack else {}
         hidden = (parent.get('hidden') or tag in ('script','style','template','noscript','aside')
                   or 'hidden' in a or a.get('aria-hidden')=='true'
                   or 'display:none' in a.get('style','').replace(' ','').lower())
         active = parent.get('active') or 'theme-default-content' in a.get('class','').split() or tag=='article'
+        if tag=='img' and active and not hidden:
+            src = a.get('data-src') or a.get('src')
+            if src and urlsplit(urljoin(self.url,src)).scheme=='https':
+                self.images.append(dict(url=urljoin(self.url,src),alt=a.get('alt'),section=list(self.breadcrumb.values())))
+        if tag in 'area base br col embed hr img input link meta param source track wbr'.split():
+            return
         self.stack.append(dict(tag=tag,attrs=a,active=active,hidden=hidden,text=[]))
 
     def handle_data(self, data):
@@ -68,4 +73,4 @@ if __name__=='__main__':
     parser.feed(sys.stdin.read())
     parser.close()
     print(json.dumps(dict(url=parser.url,requiresReview=parser.restricted or not parser.headings,
-          links=list(parser.links.values()),headings=parser.headings,questions=parser.questions),ensure_ascii=False))
+          links=list(parser.links.values()),headings=parser.headings,questions=parser.questions,images=parser.images),ensure_ascii=False))

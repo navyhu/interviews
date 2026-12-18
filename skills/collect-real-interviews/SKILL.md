@@ -3,9 +3,13 @@ name: collect-real-interviews
 description: 从免登录可读的候选人或面试官原始面经收集真实面试回忆，按 Recall 的大类、小类和来源标记，核对双语答案、去重、预检及按授权入库。用于真实面试题、面经采集、公司面试记录和补充出处。普通模拟题、无面经证据的刷题清单使用其他 Skill。
 ---
 
+采集或整理每道题时，按[随题提交图片](../question-images.md)核对原文配图，在生成导入文件前将相关图片与双语正文一起打包。已有题目漏图时使用 [review-question-images](../review-question-images/SKILL.md)。
+
 # 真实面经采集
 
 在 interviews 仓库根目录工作，使用 Node 22+。用户说“所有大类”时以服务实际分类树为准，按大类和小类输出覆盖表。只要求找题、整理或预检时，不写服务。面经是作者自述，不表示公司确认或题目逐字还原。
+
+缺少大类时按[大类创建流程](../category-workflow.md)预检，获用户授权后可使用 Agent Key 创建。
 
 ## 定位分类
 

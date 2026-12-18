@@ -1,31 +1,30 @@
 package interviews;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+
 import java.io.*;
 import java.util.*;
 import javax.imageio.ImageIO;
 
 @RestController
 class Media extends Base {
-    @PostMapping("/api/v1/assets")
-    Map<?,?> upload(@RequestParam MultipartFile file) throws IOException {
-        adminOnly();
-        try(var stream=ImageIO.createImageInputStream(file.getInputStream())){
+    static String normalize(String encoded) {
+        if(encoded.length()>5592408)throw new IllegalArgumentException();
+        byte[] bytes=Base64.getDecoder().decode(encoded);
+        if(bytes.length>4194304)throw new IllegalArgumentException();
+        try(var stream=ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))){
             var readers=ImageIO.getImageReaders(stream);
-            check(readers.hasNext(),422);
+            if(!readers.hasNext())throw new IllegalArgumentException();
             var reader=readers.next();
             try{
                 reader.setInput(stream);
-                check(List.of("png","jpeg").contains(reader.getFormatName().toLowerCase(Locale.ROOT)),422);
-                check((long)reader.getWidth(0)*reader.getHeight(0)<=8000000,422);
+                if(!List.of("png","jpeg").contains(reader.getFormatName().toLowerCase(Locale.ROOT)))throw new IllegalArgumentException();
+                if((long)reader.getWidth(0)*reader.getHeight(0)>8000000)throw new IllegalArgumentException();
                 var out=new ByteArrayOutputStream();
                 ImageIO.write(reader.read(0),"png",out);
-                check(out.size()<=2097152,413);
-                String data=Base64.getEncoder().encodeToString(out.toByteArray()),id=hash(data);
-                db.update("insert into assets values(?,?) on conflict do nothing",id,data);
-                return Map.of("id",id);
+                if(out.size()>2097152)throw new IllegalArgumentException();
+                return Base64.getEncoder().encodeToString(out.toByteArray());
             }finally{reader.dispose();}
-        }
+        }catch(IOException e){throw new IllegalArgumentException(e);}
     }
     @GetMapping(value="/api/v1/assets/{id}",produces="image/png")
     byte[] image(@PathVariable String id){

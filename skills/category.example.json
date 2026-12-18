@@ -1,0 +1,6 @@
+{
+  "createCategory": {
+    "slug": "jvm",
+    "labels": {"zh-CN": "Java 虚拟机", "en": "JVM"}
+  }
+}

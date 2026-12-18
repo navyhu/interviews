@@ -20,16 +20,20 @@ class Catalog extends Base {
             "subcategories",children.getOrDefault(r.getString(1),List.of())));
     }
     String categorySlug(JsonNode body){
-        String slug=body.path("slug").asText();
+        String slug=body.path("slug").asText("");
+        check(body.path("slug").isTextual(),400);
         check(slug.matches("[a-z0-9-]{1,64}"),400);
         for(String l:locales)field(body.path("labels"),l);
         return slug;
     }
     @PostMapping("/api/v1/admin/categories") void createCategory(@RequestBody JsonNode body){
         adminOnly();
-        String slug=categorySlug(body);
+        insertCategory(categorySlug(body),body.path("labels"));
+    }
+    void insertCategory(String slug,JsonNode labels){
         tx.executeWithoutResult(t->{
-            db.update("insert into categories values(?,?)",slug,body.path("labels").toString());
+            check(db.update("insert into categories(slug,labels) values(?,?) on conflict(slug) do nothing",
+                slug,labels.toString())==1,409);
             db.update("insert into subcategories values(?,?,?)",slug,"general",json.valueToTree(Map.of("zh-CN","综合","en","General")).toString());
         });
     }
@@ -40,15 +44,28 @@ class Catalog extends Base {
         db.update("insert into subcategories values(?,?,?)",parent,categorySlug(body),body.path("labels").toString());
     }
 
-    @PostMapping("/api/v1/agent/subcategories")
-    Map<String,String> agentChild(@RequestBody JsonNode body,@RequestParam(defaultValue="true") boolean dryRun){
+    void authorizeCategoryRequest(JsonNode body,boolean dryRun){
         agent();
         check(env.equals(body.path("environment").asText())&&instance.equals(body.path("instanceId").asText()),409);
+        if(!dryRun)check(canMaintain()&&!review(),403);
+    }
+
+    @PostMapping("/api/v1/agent/categories")
+    Map<String,String> agentCategory(@RequestBody JsonNode body,@RequestParam(defaultValue="true") boolean dryRun){
+        authorizeCategoryRequest(body,dryRun);
+        String slug=categorySlug(body);
+        if(dryRun)check(count("select count(*) from categories where slug=?",slug)==0,409);
+        else insertCategory(slug,body.path("labels"));
+        return Map.of("status",dryRun?"WOULD_CREATE":"CREATED","slug",slug,"path",slug);
+    }
+
+    @PostMapping("/api/v1/agent/subcategories")
+    Map<String,String> agentChild(@RequestBody JsonNode body,@RequestParam(defaultValue="true") boolean dryRun){
+        authorizeCategoryRequest(body,dryRun);
         String parent=body.path("parent").asText(),slug=categorySlug(body);
         check(count("select count(*) from categories where slug=?",parent)==1,404);
         check(count("select count(*) from subcategories where parent=? and slug=?",parent,slug)==0,409);
         if(!dryRun){
-            check(canMaintain()&&!review(),403);
             db.update("insert into subcategories values(?,?,?)",parent,slug,body.path("labels").toString());
         }
         return Map.of("status",dryRun?"WOULD_CREATE":"CREATED","path",parent+"/"+slug);
@@ -235,8 +252,46 @@ class Catalog extends Base {
         String fp=lc?"lc/"+url.split("/")[4]:slugs+"/"+translations.path("en").get("title").asText().strip().toLowerCase(Locale.ROOT);
         return new Checked(item,translations,slugs,children,fp);
     }
+    private static final java.util.regex.Pattern IMAGE =
+        java.util.regex.Pattern.compile("(!\\[[^\\]\\n]*\\]\\()image:([^)]*)\\)");
+
+    private Map<String,String> resolveImages(ObjectNode input){
+        var images=input.remove("images");
+        valid(images==null || images.isObject() && images.size()<=12);
+        var ids=new HashMap<String,String>();
+        var assets=new HashMap<String,String>();
+        for(String lang:locales){
+            var text=input.path("translations").path(lang);
+            if(!text.isObject())continue;
+            for(String field:List.of("promptMd","answerMd","analysisMd")){
+                if(!text.path(field).isTextual())continue;
+                String resolved=IMAGE.matcher(text.get(field).asText()).replaceAll(match->{
+                    String key=match.group(2);
+                    valid(key.matches("[a-zA-Z0-9_-]{1,64}") && images!=null && images.path(key).isTextual());
+                    String id=ids.computeIfAbsent(key,k->{
+                        String data=Media.normalize(images.get(k).asText());
+                        String digest=hash(data);
+                        assets.put(digest,data);
+                        return digest;
+                    });
+                    return "$1asset:"+id+")";
+                });
+                ((ObjectNode)text).put(field,resolved);
+            }
+        }
+        valid(images==null || images.size()==ids.size());
+        return assets;
+    }
+
+    private void storeImages(Map<String,String> assets){
+        assets.forEach((id,data)->db.update("insert into assets values(?,?) on conflict do nothing",id,data));
+    }
+
     Map<String,String> save(JsonNode input,boolean dry,String status){
-        var checked=validate(input);
+        valid(input.isObject());
+        ObjectNode normalized=input.deepCopy();
+        var assets=resolveImages(normalized);
+        var checked=validate(normalized);
         var item=checked.item();
         var translations=checked.translations();
         var slugs=checked.slugs();
@@ -253,6 +308,7 @@ class Catalog extends Base {
             return Map.of("status",same||!ext.equals(r.get("external_id"))?"DUPLICATE":"CONFLICT","questionId",id);
         }
         if(dry)return Map.of("status","WOULD_CREATE");
+        storeImages(assets);
         String id=UUID.randomUUID().toString();
         db.update("insert into questions(id,external_id,fingerprint,content,status) values(?,?,?,?,?)",id,ext,fp,item.toString(),status);
         for(String l:locales)db.update("insert into translations values(?,?,?)",id,l,translations.get(l).toString());
@@ -338,13 +394,16 @@ class Catalog extends Base {
             placement.put(link.get("slug").toString(),link.get("child").toString());
         var before=item.deepCopy();
         var groups=strings(item.path("categorySlugs"));
+        Map<String,String> assets=Map.of();
         if(action.equals("DETACH")){
             placement.remove(category);
             valid(groups.remove(category)&&!groups.isEmpty());
             item.set("categorySlugs",json.valueToTree(groups));
         }else if(action.equals("UPDATE")){
+            command=command.deepCopy();
             JsonNode patch=command.path("patch");
             valid(patch.isObject()&&!patch.isEmpty());
+            assets=resolveImages((ObjectNode)patch);
             patch.fields().forEachRemaining(entry->{
                 String key=entry.getKey();
                 var value=entry.getValue();
@@ -369,6 +428,7 @@ class Catalog extends Base {
         check(count("select count(*) from questions where fingerprint=? and id<>?",checked.fp(),id)==0,409);
         String status=archive?"ARCHIVED":"PUBLISHED";
         if(dry)return Map.of("status","WOULD_"+action,"before",before,"after",item,"targetStatus",status,"reviewRequired",review());
+        storeImages(assets);
         if(!approve&&review()){
             db.update("insert into question_changes values(?,?,?)",UUID.randomUUID().toString(),id,command.toString());
             return Map.of("status","PENDING_REVIEW");

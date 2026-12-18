@@ -101,6 +101,52 @@ class AppTest {
         db.update("delete from agent_keys");
         mvc.perform(get(api+"agent/context").header("Authorization","Bearer sample")).andExpect(status().isUnauthorized());
     }
+    @Test @org.springframework.transaction.annotation.Transactional
+    void embeddedImages() throws Exception {
+        db.update("insert into agent_keys values(?,?,?,1)","image",catalog.hash("image"),Long.MAX_VALUE);
+        db.update("update settings set review=0");
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,1),"png",bytes);
+        String data=java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        String patch="""
+            {"images":{"fig":"%s"},"translations":{"en":{"promptMd":"Look ![chart](image:fig)"},
+             "zh-CN":{"promptMd":"![图](image:fig)"}}}
+            """.formatted(data);
+        String body="""
+            {"environment":"test","instanceId":"local","category":"java","questionId":"map",
+             "action":"UPDATE","revision":2,"patch":%s}
+            """.formatted(patch);
+        String batch="""
+            {"environment":"test","instanceId":"local","items":[{"externalId":"pic","categorySlugs":["cloud"],
+            "topics":[{"translations":{"en":{"name":"Cloud"},"zh-CN":{"name":"云"}}}],
+            "images":{"fig":"%s"},"translations":{"en":%s,"zh-CN":%s}}]}
+            """;
+        String text="""
+            {"title":"pic","promptMd":"p","analysisMd":"b","answerMd":"![chart](image:fig)"}
+            """;
+        String url=api+"imports/questions?dryRun=";
+        for(String expected:new String[]{"INVALID","WOULD_CREATE"}){
+            mvc.perform(post(url+expected.startsWith("WOULD")).header("Authorization","Bearer image")
+                .contentType("application/json").content(batch.formatted(expected.equals("INVALID")?"bad":data,text,text)))
+                .andExpect(jsonPath("$[0].status").value(expected));
+        }
+        String path=api+"agent/changes?dryRun=";
+        for(boolean dry:new boolean[]{true,false}){
+            mvc.perform(post(path+dry).header("Authorization","Bearer image").contentType("application/json").content(body))
+                .andExpect(jsonPath("$.status").value(dry?"WOULD_UPDATE":"APPLIED"));
+            org.junit.jupiter.api.Assertions.assertEquals(dry?0:1,catalog.count("select count(*) from assets"));
+        }
+        var id=db.queryForObject("select id from assets",String.class);
+        mvc.perform(get(api+"assets/"+id)).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(2,catalog.count("select count(*) from translations where body like ?","%asset:"+id+"%"));
+        for(String expected:new String[]{"CREATED","DUPLICATE"}){
+            mvc.perform(post(url+"false").header("Authorization","Bearer image")
+                .contentType("application/json").content(batch.formatted(data,text,text)))
+                .andExpect(jsonPath("$[0].status").value(expected));
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(1,catalog.count("select count(*) from assets"));
+    }
+
     private org.springframework.test.web.servlet.ResultActions command(String action,int revision,boolean dry) throws Exception {
         String patch=action.equals("UPDATE")?",\"patch\":{\"translations\":{\"en\":{\"title\":\"New title\"}}}":"";
         String data="""
@@ -164,5 +210,40 @@ class AppTest {
         mvc.perform(get(api+"agent/questions?category=java&subcategory=maps").header("Authorization","Bearer child"))
             .andExpect(jsonPath("$[0].item.subcategorySlugs.java").value("maps"));
         mvc.perform(get(api+"questions?subcategories=java/collections")).andExpect(jsonPath("$.length()").value(0));
+    }
+    @Test @org.springframework.transaction.annotation.Transactional
+    void agentCategories() throws Exception {
+        String path=api+"agent/categories";
+        String body="""
+            {"environment":"test","instanceId":"local","slug":"jvm","labels":{"zh-CN":"虚拟机","en":"JVM"}}
+            """;
+        String auth="Bearer category-test";
+        db.update("insert into agent_keys values(?,?,?,0)","cat",catalog.hash("category-test"),Long.MAX_VALUE);
+        db.update("update settings set review=0");
+        mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).header("Authorization",auth).contentType("application/json").content(body))
+            .andExpect(jsonPath("$.status").value("WOULD_CREATE"));
+        var write=path+"?dryRun=false";
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body))
+            .andExpect(status().isForbidden());
+        db.update("update agent_keys set maintenance=1 where id='cat'");
+        db.update("update settings set review=1");
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body))
+            .andExpect(status().isForbidden());
+        db.update("update settings set review=0");
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body.replace("local","wrong")))
+            .andExpect(status().isConflict());
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body.replace("jvm","Invalid Slug")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body.replace("虚拟机"," ")))
+            .andExpect(status().isUnprocessableEntity());
+        mvc.perform(post(write).header("Authorization",auth).contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CREATED"));
+        mvc.perform(get(api+"agent/context").header("Authorization",auth))
+            .andExpect(jsonPath("$.categories[?(@.slug=='jvm')].subcategories[0].slug").value(org.hamcrest.Matchers.contains("general")));
+        for(String endpoint:new String[]{path,write}){
+            mvc.perform(post(endpoint).header("Authorization",auth).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        }
     }
 }

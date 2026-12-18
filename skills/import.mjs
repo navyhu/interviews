@@ -57,13 +57,17 @@ if(file.startsWith('list:')){
   process.exit(0)
 }
 const data=JSON.parse(readFileSync(file,'utf8'))
-if(data?.createSubcategory){
-  const body={...data.createSubcategory,environment:env,instanceId}
-  parentFor(body.parent)
-  print(await call('agent/subcategories?dryRun=true',body))
+if(data?.createCategory||data?.createSubcategory){
+  if(Object.keys(data).length!==1)throw Error('Use a separate file for each category or subcategory')
+  const child=Boolean(data.createSubcategory)
+  const body={...(child?data.createSubcategory:data.createCategory),environment:env,instanceId}
+  if(child)parentFor(body.parent)
+  else if('parent' in body)throw Error('Use createSubcategory when a parent is specified')
+  const endpoint=child?'agent/subcategories':'agent/categories'
+  print(await call(endpoint+'?dryRun=true',body))
   if(flag){
-    if(!ctx.maintenance||ctx.reviewRequired)throw Error('Ask an administrator to create this subcategory')
-    print(await call('agent/subcategories?dryRun=false',body))
+    if(!ctx.maintenance||ctx.reviewRequired)throw Error('Category creation requires maintenance permission and review disabled. Ask an administrator to create it.')
+    print(await call(endpoint+'?dryRun=false',body))
   }
   process.exit(0)
 }
@@ -79,7 +83,7 @@ if(data && !Array.isArray(data) && Array.isArray(data.changes)){
   })
   for(const command of commands){
     const preview=await call('agent/changes?dryRun=true',command)
-    print({command,preview})
+    print({questionId:command.questionId,action:command.action,preview})
   }
   if(flag)for(const command of commands){
     const result=await call('agent/changes?dryRun=false',command)

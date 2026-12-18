@@ -3,9 +3,13 @@ name: collect-github-interviews
 description: 从 GitHub 公开仓库搜索和提炼面试八股文、技术问答、面试题集，按 Recall 现有大类和小类组织双语题目并保留固定提交、文件和行号。适用于指定仓库或按技术方向搜索，不将整理题自动认定为真实面经。
 ---
 
+采集或整理每道题时，按[随题提交图片](../question-images.md)核对原文配图，在生成导入文件前将相关图片与双语正文一起打包。已有题目漏图时使用 [review-question-images](../review-question-images/SKILL.md)。
+
 # GitHub 面试题采集
 
 在 interviews 仓库根目录运行。先读 [分类、校验与入库约定](../study-workflow.md)。默认只整理和预检。
+
+缺少大类时按[大类创建流程](../category-workflow.md)预检，获用户授权后可使用 Agent Key 创建。
 
 ## 搜索与选源
 

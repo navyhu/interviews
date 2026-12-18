@@ -3,9 +3,13 @@ name: import-question-list
 description: 解析用户提供的题号、链接、中英文面试题或 LeetCode 清单，补齐双语分析和代码后通过 Recall API 导入。支持按清单更新已有分类、删除指定题目及恢复。
 ---
 
+采集或整理每道题时，按[随题提交图片](../question-images.md)核对原文配图，在生成导入文件前将相关图片与双语正文一起打包。已有题目漏图时使用 [review-question-images](../review-question-images/SKILL.md)。
+
 先按下方流程确认环境、分类与已有题，再处理用户要求。解析文本、CSV 或 JSON，保留原始行号。同一题号、slug 和中英文别名合并，歧义项单独报告。使用授权数据或用户材料，禁止抓取 LeetCode 或复制受限题解。以一致的约束、示例和边界条件撰写原创双语摘要，逐步解释算法及复杂度。无法核实链接时跳过，明确说明代码验证情况。
 
 LeetCode 题设置 categorySlugs 为 ["leetcode"]，externalId 为 leetcode/加稳定 slug。另加 leetcodeUrl（https://leetcode.com/problems/题目标识/ 或对应 cn 域名）和 solutions 数组。每个解法必须包含字符串 programmingLanguage、code、timeComplexity 和 spaceComplexity。代码语言与自然语言独立。默认提供 C++ 解法，其他语言按用户要求分别加入 solutions。界面优先展示 C++，没有时展示第一种可用语言。
+
+缺少大类时按[大类创建流程](../category-workflow.md)预检，获用户授权后可使用 Agent Key 创建。
 
 ## 环境与提交
 

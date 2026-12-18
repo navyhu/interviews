@@ -78,7 +78,7 @@ flowchart LR
 
 正文、答案和分析分列保存 Markdown。禁用原始 HTML，渲染后再按白名单净化，代码作为文本高亮。知识点用可检索标签。发布前要求至少一个有效大类、一道完整题干、答案、分析和知识点。LeetCode 题额外要求规范链接和至少一个带语言及复杂度的代码解法。
 
-图片通过上传接口获得 ID，以 `![树的遍历顺序](asset:UUID)` 引用。服务解析引用并校验权限，前端映射到同源图片地址。只收 PNG、JPEG、WebP，检查实际格式和像素上限，重编码后每张最多 2 MiB。小规模直接存数据库，便于随库备份。限制总容量并清理超过一天的无引用资源，增长后移至对象存储。禁止服务端按任意 URL 下载图片。草稿图片仅授权可见。
+图片按[随题提交图片](../skills/question-images.md)与正文一起提交。服务校验 PNG/JPEG 并重编码为 PNG，使用内容哈希去重，将 Markdown 中的 image: 引用改为 asset: 引用。预检不存图，正式写入与题目或待审变更同事务。只公开已发布题目引用的图片。
 
 ## 4. 页面与复习流程
 
@@ -128,6 +128,7 @@ flowchart LR
 | POST /admin/categories/{parent}/subcategories | 管理员创建小类，提交 slug 和 labels |
 | PUT /admin/questions/{id}/subcategories/{parent} | 管理员提交 subcategory 与 revision，调整指定父级下的归属 |
 | GET /agent/questions | category 指定大类，subcategory 可选，返回双语内容、归属、状态和版本 |
+| POST /agent/categories?dryRun=true | Bearer 认证，提交 environment、instanceId、slug、labels。写入时校验维护权限并要求审核关闭，同一事务建立大类和 general 小类 |
 | POST /agent/subcategories?dryRun=true | 预检双语小类。写入需要维护权限且关闭审核，开启审核时由管理员创建 |
 | PUT、DELETE /me/exclusions/{id} | 个人排除及恢复 |
 | GET /questions | categories、subcategories（父级/小类路径）、levels、difficulties、includeExcluded，返回匹配题目及答案 |
@@ -138,7 +139,7 @@ flowchart LR
 | GET、PUT /admin/import-settings | 读取或设置 reviewRequired，仅管理员可修改，变更记入审计 |
 | POST /admin/questions/publish | 按 ID 和版本批量发布，逐项报告 |
 | POST、GET /admin/api-keys，DELETE /admin/api-keys/{id} | 创建、列出脱敏信息、撤销 |
-| POST /assets、GET /assets/{id} | multipart 上传、授权读取 |
+| GET /assets/{id} | 读取已发布题目图片 |
 | GET /agent/context | 返回实例 ID、环境、稳定 clientId、权限及可用分类、enabledLocales、requiredLocales 及 reviewRequired |
 | POST /imports/questions?dryRun=true | 预检，改为 false 执行，单批最多 50 题 |
 
@@ -205,7 +206,7 @@ flowchart LR
 
 浏览器使用 Spring Security 会话，Cookie 设置 HttpOnly、SameSite=Lax，线上启用 Secure。写请求校验 CSRF，前端通过 GET /auth/csrf 获取令牌。单实例内存会话重启后需重新登录。个人响应禁止共享缓存。进度只从会话读取用户 ID。
 
-Agent 使用独立无状态认证链，仅接受 Bearer 密钥。管理员生成 32 字节随机密钥，只展示一次，数据库保存摘要和识别前缀。默认只授予 catalog:read、questions:import，图片另授 assets:write。不可访问用户数据或管理接口。按密钥限流，记录批次和操作结果，撤销立即生效。
+Agent 使用独立无状态认证链，仅接受 Bearer 密钥。管理员生成 32 字节随机密钥，只展示一次，数据库保存摘要和识别前缀。默认只授予 catalog:read、questions:import，图片随题提交。不可访问用户数据或管理接口。按密钥限流，记录批次和操作结果，撤销立即生效。
 
 ## 7. 两个 Agent Skill 设计
 
@@ -241,7 +242,7 @@ Agent 使用独立无状态认证链，仅接受 Bearer 密钥。管理员生成
 
 | 阶段 | 可验证结果 |
 | --- | --- |
-| 题库与管理 | 两种空库均可迁移。管理员创建大类、上传图片并发布。访客无法读取草稿，恶意 Markdown 无法执行脚本 |
+| 题库与管理 | 两种空库均可迁移。管理员创建大类、随题提交图片并发布。访客无法读取草稿，恶意 Markdown 无法执行脚本 |
 | 账号与复习 | 注册后可用密码登录，验证码重放及跨用途使用被拒。访客能看完整已发布内容，写进度返回 401。两账号标记同题互不影响。多选刷新保留，未标记可单筛，跨类随机题无重复 |
 | Agent | 两种输入均能预检。默认有效题立即公开，无效题不入库。开启审核后新题发布前不可公开，关闭审核不自动发布积压题。重复提交不增题，部分失败可单独重试，撤销密钥和环境错配均阻止写入 |
 | 国际化 | 切换中英文并刷新，检查界面、题目、图片说明和邮件语言。切换后进度、随机题顺序与统计不变。两个 Skill 均能双语导入，缺少英文分析时整题拒绝。模拟新增 ja 验证缺译提示和回退 |

@@ -3,9 +3,19 @@ name: collect-kamacoder-interviews
 description: 从卡码笔记 notes.kamacoder.com 的计算机基础、语言、AI、八股文及面试题栏目按章提取可核实的问题，映射 Recall 大类与小类，保留原文出处并生成双语答案。用于指定卡码笔记来源的采集，不自动视作亲历面经。
 ---
 
+采集或整理每道题时，按[随题提交图片](../question-images.md)核对原文配图，在生成导入文件前将相关图片与双语正文一起打包。已有题目漏图时使用 [review-question-images](../review-question-images/SKILL.md)。
+
 # 卡码笔记采集
 
 在 interviews 仓库根目录运行，依赖 Node 22+ 和 Python 3。先读 [分类、校验与入库约定](../study-workflow.md)。默认只整理和预检。
+
+缺少大类时按[大类创建流程](../category-workflow.md)预检，获用户授权后可使用 Agent Key 创建。
+
+### 分类与续跑
+
+- 先按本次任务最新范围过滤栏目和题目，排除项同时从建类、候选及写入队列移除。已完成的写入单独报告，不能自行删除。
+- 授权后用 `node skills/import.mjs test category.json --write`。每个文件只放一个 createCategory 操作。脚本先向 `POST /api/v1/agent/categories?dryRun=true` 预检，再以 `dryRun=false` 写入。回读 context 核对 slug、双语名称和子类，再处理 createSubcategory。按实际目标替换 test。
+- 逐批保存文章 URL、小节、追问状态、externalId、预检和回读结果。续跑先更新各类 list 清单，跨小类核对题意。首题发布不代表整篇处理完毕。限流时暂停，恢复后先回读再重试缺项。
 
 ## 发现栏目和题目
 

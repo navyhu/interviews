@@ -75,7 +75,7 @@ node skills/import.mjs test skills/example.json --write
 - 题库按语言一次返回全部可见题目，适用于小型题库。前端过滤，随机练习由后端抽取。暂未实现大规模分页、在线编辑归档、完整审计和多实例会话。
 - 双语题目使用翻译表，分类与知识点使用语言映射。增加语言需同步修改后端 locales、前端语言资源和编辑器，并回填历史译文。
 - LeetCode 提供站内代码草稿和原站新标签页提交。草稿只存在当前页面内存，刷新后清空。没有启用 iframe 或站内执行代码。
-- 图片存库，当前仅管理员可上传。Agent 导入文本和已有图片引用。两个 Skill 依赖外部 Agent 搜集资料，应用自身不调用模型。
+- 管理员和 Agent 均可[随题提交图片](skills/question-images.md)，服务在题目事务中校验、转码和去重。已有题目可用 [review-question-images](skills/review-question-images/SKILL.md) 回查来源并补图。
 - 生产开放前仍需实测 PostgreSQL、真实邮箱、代理限流及备份恢复。
 
 ### 维护已有分类
@@ -133,3 +133,21 @@ node skills/import.mjs test ready.json
 | INTERVIEWS_TEST_KEY | 仅用于本地 Recall 服务预检和授权导入 |
 
 卡码认证方式未实测，脚本不会尝试绕过登录或会员限制。使用 Node 22+ 与 Python 3，无需重启 Docker。详见 [卡码笔记](skills/collect-kamacoder-interviews/SKILL.md)、[GitHub](skills/collect-github-interviews/SKILL.md) 和 [共享入库约定](skills/study-workflow.md)。
+
+### Agent 创建大类
+
+使用 [示例文件](skills/category.example.json) 和现有 Agent Key，无需管理员会话。以下命令依次预检、写入、核对。
+
+```sh
+node skills/import.mjs test skills/category.example.json
+node skills/import.mjs test skills/category.example.json --write
+node skills/import.mjs test context
+```
+
+直接调用 `POST /api/v1/agent/categories?dryRun=true` 时设置 `Authorization: Bearer <API_KEY>` 和 `Content-Type: application/json`。直接请求体不包含 CLI 的 createCategory 包装层。
+
+```json
+{"environment":"test","instanceId":"local","slug":"jvm","labels":{"zh-CN":"Java 虚拟机","en":"JVM"}}
+```
+
+默认只预检，返回 WOULD_CREATE。显式指定 dryRun=false 才创建，返回 CREATED、slug、path，并生成 general 小类。写入要求 maintenance=true 且 reviewRequired=false。401 表示密钥无效，403 表示无维护权限或已开启审核，409 表示实例、环境不符或 slug 重复，400 表示 slug 格式错误，422 表示名称缺失或为空。

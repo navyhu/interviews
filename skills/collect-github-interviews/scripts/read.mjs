@@ -37,7 +37,7 @@ if(mode==='search'&&target&&args.length===2){
       throw Error('Document unavailable through Contents API')
     const lines=Buffer.from(file.content,'base64').toString('utf8').split(/\r?\n/)
     const url='https://github.com/'+target+'/blob/'+ref+'/'+encoded
-    const candidates=[],section=[]
+    const candidates=[],section=[],images=[]
     let fence=''
     for(const [i,line] of lines.entries()){
       const delimiter=line.trimStart().match(/^([`~])\1{2,}/)
@@ -47,6 +47,8 @@ if(mode==='search'&&target&&args.length===2){
         continue
       }
       if(fence)continue
+      for(const match of line.matchAll(/!\[[^\]]*\]\(([^)]+)\)|<img\b[^>]*?\bsrc=["']([^"']+)["']/gi))
+        images.push({line:i+1,src:match[1]||match[2],section:section.filter(Boolean)})
       const heading=line.match(/^(#{1,6})\s+(.+)/)
       const title=(heading?.[2]||line).trim()
       if(heading){
@@ -56,6 +58,6 @@ if(mode==='search'&&target&&args.length===2){
       if(title.length<=200&&(heading||/[?？]$/.test(title)||/^\s*(?:[-*+]\s+|\d+[.)、]\s*)(?:为什么|如何|什么|what|why|how)/i.test(line)))
         candidates.push({line:i+1,title,section:section.filter(Boolean),url:url+'#L'+(i+1)})
     }
-    print({url,license:meta.license?.spdx_id,candidates})
+    print({url,license:meta.license?.spdx_id,candidates,images})
   }
 }

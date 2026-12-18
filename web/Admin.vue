@@ -39,17 +39,34 @@ async function change(path:string,method:string,data?:any){
   await refresh();emit('reload')
   return result
 }
+const images=ref<Record<string,string>>({})
+const reading=ref(false)
 async function submit(){
-  const result=await change('questions','POST',{externalId:crypto.randomUUID(),categorySlugs:[slug.value],subcategorySlugs:{[slug.value]:child.value},difficulty:difficulty.value,translations:texts.value,
+  if(reading.value)return
+  const body=JSON.stringify(texts.value)
+  const attached=Object.fromEntries(Object.entries(images.value).filter(([key])=>body.includes('(image:'+key+')')))
+  const result=await change('questions','POST',{externalId:crypto.randomUUID(),categorySlugs:[slug.value],subcategorySlugs:{[slug.value]:child.value},difficulty:difficulty.value,translations:texts.value,images:attached,
     topics:[{translations:topics.value}],...(url.value?{leetcodeUrl:url.value,solutions:solutions.value}:{})})
-  if(result.status==='CREATED'){texts.value={'zh-CN':{},en:{}};topics.value={'zh-CN':{},en:{}};url.value='';solutions.value=[newSolution()]}
+  if(result.status==='CREATED'){images.value={};texts.value={'zh-CN':{},en:{}};topics.value={'zh-CN':{},en:{}};url.value='';solutions.value=[newSolution()]}
   alert(result.status)
 }
-async function upload(e:Event){
-  const form=new FormData()
-  form.append('file',(e.target as HTMLInputElement).files![0])
-  const {id}=await api('assets','POST',form)
-  for(const l of languages)texts.value[l].promptMd=(texts.value[l].promptMd||'')+'\n!['+(l==='en'?'Diagram':'示意图')+'](asset:'+id+')'
+async function attach(e:Event){
+  const input=e.target as HTMLInputElement
+  const files=Array.from(input.files||[])
+  input.value=''
+  reading.value=true
+  try{
+    for(const file of files){
+      const key='fig'+(Object.keys(images.value).length+1)
+      images.value[key]=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader()
+        reader.onload=()=>resolve(String(reader.result).split(',')[1])
+        reader.onerror=()=>reject(reader.error)
+        reader.readAsDataURL(file)
+      })
+      for(const l of languages)texts.value[l].promptMd=(texts.value[l].promptMd||'')+'\n!['+(l==='en'?'Diagram':'示意图')+'](image:'+key+')'
+    }
+  }finally{reading.value=false}
 }
 </script>
 <template>
@@ -72,7 +89,7 @@ async function upload(e:Event){
 <div class="pair"><div v-for="l in languages"><h3>{{l}}</h3>
 <input required v-model="topics[l].name" :placeholder="t('topic')">
 <textarea v-for="(label,key) in fields" required v-model="texts[l][key]" :placeholder="t(label)+' · Markdown'"></textarea></div></div>
-<label>{{t('image')}}<input type="file" accept="image/png,image/jpeg" @change="upload"></label>
+<label>{{t('image')}}<input type="file" accept="image/png,image/jpeg" multiple :disabled="reading" @change="attach"></label>
 <input v-model="url" :required="slug==='leetcode'" placeholder="LeetCode URL">
 <template v-if="url">
 <fieldset v-for="(sol,i) in solutions" :key="i">
@@ -84,7 +101,7 @@ async function upload(e:Event){
 </fieldset>
 <button type="button" @click="solutions.push(newSolution(''))">+ {{t('addSolution')}}</button>
 </template>
-<button class="primary">{{t('publish')}}</button></form></details>
+<button :disabled="reading" class="primary">{{t('publish')}}</button></form></details>
 <details><summary>{{t('pending')}} · {{pending.length+changes.length}}</summary>
 <label class="row"><input type="checkbox" v-model="review" @change="change('import-settings','PUT',{reviewRequired:review})">{{t('review')}}</label>
 <section v-for="item in changes" :key="item.id">
