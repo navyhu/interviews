@@ -16,9 +16,17 @@ description: 按技术分类搜集热门面试题，编写中英文答案与分�
 3. 按本次请求区分新增、修改、不变、移出、归档、恢复。补充或更新不代表全量替换，禁止仅因未列出、搜索不到或内容过时就删除。全量同步先列差异，对未明确授权的删除和跨分类影响请用户确认。修改共享题影响所有关联分类。如果只从一个分类删除共享题，选 DETACH。最后一个分类使用 ARCHIVE，保留原 ID 和用户进度。
 4. 按下方方式先预检。展示环境、分类、题目、具体变化、受影响分类及数量。仅在明确授权后执行对应操作，生产目标必须明确。当前目标明确且已获授权时无需重复询问。写入后重新读取分类，核对实际结果，区分已生效与待审核。
 
+## 小类与题目归属
+
+从 context 的 categories[].subcategories 读取当前大类下的真实标识和中英文名称。按每个小类分别统计缺口和出题配额。优先补足薄弱小类，不为同一问题的不同语言或问法新建小类。
+- 用 `node skills/import.mjs test list:java/collections` 盘点小类，还要在整个大类查重，防止同题跨小类重复导入。知识点与小类分开处理。
+- 每道题在每个大类内选择一个小类。新增题同时提供 "categorySlugs":["java"] 和 "subcategorySlugs":{"java":"collections"}，多大类时映射必须逐一覆盖。不要将无法判断的题自动塞入 general。若有歧义，展示候选完整路径、名称和代表题，询问用户后再处理。
+- 缺少小类时先提议双语名称和父级路径。用户明确授权新建后，用单独文件 {"createSubcategory":{"parent":"java","slug":"streams","labels":{"zh-CN":"流式处理","en":"Streams"}}} 先预检再追加 --write。需要维护密钥，审核开启时由管理员创建。完成后再次读取 context。
+- 调整旧题归属用 UPDATE，在 category 所指大类下传 "patch":{"subcategory":"collections"}。沿用真实 questionId、revision，保留其他大类归属。禁止以归档重建或 DETACH 代替小类调整。完成后按大类和小类回读、报告新增与调整数量。
+
 ## 新增
 
-按 skills/example.json 构造 JSON 数组。externalId 为跨语言、跨重试稳定的业务标识。targetLocales 默认包含 zh-CN 和 en，必须覆盖 requiredLocales。每题每种语言填写 title、promptMd、answerMd、analysisMd 和知识点名称。核对译文结论、数字、代码标识符和术语，缺译或矛盾时跳过。仅使用 Markdown，禁用 HTML。
+按 skills/example.json 构造 JSON 数组。每题顶层 difficulty 按初级、中级、高级、专家填写 EASY、MEDIUM、HARD、EXPERT。用户个人排除状态由服务独立管理，禁止据此修改题目。externalId 为跨语言、跨重试稳定的业务标识。targetLocales 默认包含 zh-CN 和 en，必须覆盖 requiredLocales。每题每种语言填写 title、promptMd、answerMd、analysisMd 和知识点名称。核对译文结论、数字、代码标识符和术语，缺译或矛盾时跳过。仅使用 Markdown，禁用 HTML。
 
 运行 `node skills/import.mjs test 文件路径` 预检。只有用户明确要求写入目标环境时追加 --write，生产必须明确指定。脚本分批预检后只提交可新增项。不要改键规避冲突。报告环境、批次、已发布、待审核、重复、失败及各语言覆盖数，列出失败行与原因。
 

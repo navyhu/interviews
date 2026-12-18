@@ -1,6 +1,8 @@
 [
   {
+    "difficulty": "MEDIUM",
     "externalId": "java/hashmap/key-design",
+    "subcategorySlugs": {"java":"collections"},
     "categorySlugs": [
       "java"
     ],

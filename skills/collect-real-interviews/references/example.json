@@ -1,0 +1,43 @@
+[
+  {
+    "externalId": "spring/controller-response-body",
+    "categorySlugs": ["spring"],
+    "subcategorySlugs": {"spring": "mvc"},
+    "difficulty": "EASY",
+    "kind": "THEORY",
+    "topics": [{"slug":"response-body","translations":{"zh-CN":{"name":"响应体"},"en":{"name":"Response body"}}}],
+    "translations": {
+      "zh-CN": {
+        "title": "Spring MVC 控制器的两种注解",
+        "promptMd": "在 Spring MVC 中，@Controller 和 @RestController 的行为有什么区别？",
+        "answerMd": "@RestController 组合了 @Controller 和类级别的 @ResponseBody，默认把返回值写入 HTTP 响应体。",
+        "analysisMd": "普通控制器方法可以单独添加 @ResponseBody。例如同一个字符串在普通视图解析场景中可以表示视图名，在响应体模式下则由消息转换器写入响应。响应体并不限定为 JSON。"
+      },
+      "en": {
+        "title": "Two controller annotations in Spring MVC",
+        "promptMd": "How does a Spring MVC @RestController differ from a regular @Controller?",
+        "answerMd": "@RestController combines @Controller with class-level @ResponseBody, so handler return values are written to the HTTP response body by default.",
+        "analysisMd": "A regular controller can opt in to @ResponseBody per method. A string that would otherwise identify a view can instead be written using a message converter. A response body need not be JSON."
+      }
+    },
+    "sources": [
+      {
+        "sourceType": "FIRST_HAND",
+        "sourcePlatform": "GeeksforGeeks",
+        "title": "Infosys Interview Experience for Java Developer 2 years of Experience",
+        "url": "https://www.geeksforgeeks.org/interview-experiences/infosys-interview-experience-for-java-developer-2-years-of-experience/",
+        "company": "Infosys",
+        "position": "Java Backend Developer",
+        "interviewDate": "2025-08",
+        "locator": "Java and Spring Boot questions, comparison of the two controller annotations"
+      },
+      {
+        "sourceType": "ANSWER_REFERENCE",
+        "sourcePlatform": "Spring Framework",
+        "title": "@ResponseBody",
+        "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responsebody.html",
+        "locator": "Class-level @ResponseBody and @RestController"
+      }
+    ]
+  }
+]

@@ -38,6 +38,7 @@ ADMIN_EMAIL=admin@example.com java -jar target/interviews-1.0.jar
 
 管理员可在管理面板创建分类、添加双语题目、上传 PNG/JPEG、开启导入审核、生成与撤销密钥。正文支持 Markdown。每把密钥有效 90 天，明文仅创建时展示。开发者调用会话写接口时需发送 X-Interviews: 1 请求头，禁止跨域开放该头。Agent 使用 Authorization Bearer 密钥。
 
+- [按大类、小类收集带原帖证据的真实面经](skills/collect-real-interviews/SKILL.md)
 - [按分类搜索](skills/discover-interview-questions/SKILL.md)
 - [按清单导入](skills/import-question-list/SKILL.md)
 - [双语 JSON 数组示例](skills/example.json)
@@ -88,3 +89,28 @@ node skills/import.mjs test skills/changes.example.json
 ```
 
 最后一条仅预检。按实际盘点结果准备变更文件并核对差异，追加 --write 后才执行。UPDATE 按字段修改，数组整体替换。DETACH 只移出所选分类，ARCHIVE 从所有分类隐藏，RESTORE 恢复展示。版本冲突需重新盘点。各题独立提交，批次中断时已完成的操作不会回滚。
+
+### 小类筛选及维护
+
+点击大类旁的箭头展开小类，支持多选，随机练习沿用筛选。管理员可以在「管理 → 创建小类」添加中英文名称，在题目详情的「调整小类」移动题目。每个大类默认有「综合」。移动不会重置掌握或个人排除状态。
+
+```sh
+node skills/import.mjs test list:java/collections
+```
+
+导入见 skills/example.json。每个父级对应一个小类。调整已有题时使用 skills/changes.example.json 的 UPDATE 格式，将 patch 设为 `{"subcategory":"collections"}`，revision 以实时盘点为准。
+
+### 真实面经采集
+
+可以把下面这段直接发给项目内的 Agent。
+
+> 使用 skills/collect-real-interviews/SKILL.md，按 test 服务现有大类和小类搜集免登录可读的面试回忆，每个大类优先找 5 道。只接受候选人本人或面试官本人明确记录的提问。双语整理，标记小类、面经出处和答案依据，列出证据与缺口。只预检，不写库。
+
+样例见 [双语题目和来源字段](skills/collect-real-interviews/references/example.json)。样例中的 spring/mvc 仅演示映射，实际以 context 返回的路径为准。先从仓库根目录执行以下命令。第一步仅做本地结构校验与标记，第二步访问服务预检。两步均不会写入题库。
+
+```sh
+node skills/collect-real-interviews/scripts/prepare.mjs raw.json ready.json
+node skills/import.mjs test ready.json
+```
+
+来源记录分别标记 FIRST_HAND、INTERVIEWER 或 ANSWER_REFERENCE。详情页沿用来源链接展示标签，API 中保留原始标题、平台、定位和已知面试信息。来源是作者自述，采集时需核对原帖，脚本无法判断内容真伪。经明确授权后才能追加 --write。

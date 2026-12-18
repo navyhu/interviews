@@ -4,7 +4,7 @@
       "action": "UPDATE",
       "category": "java",
       "questionId": "map",
-      "revision": 1,
+      "revision": 2,
       "patch": {
         "translations": {
           "zh-CN": {"title": "修改 HashMap 的键为什么可能导致查找失败？"},

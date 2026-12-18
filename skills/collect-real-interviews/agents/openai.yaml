@@ -1,0 +1,4 @@
+interface:
+  display_name: "真实面经采集"
+  short_description: "按大类和小类收集可追溯的真实面试回忆，标注面经来源与答案依据"
+  default_prompt: "使用 $collect-real-interviews 为指定分类收集有原始面经证据的双语题目，按小类和来源标记并预检。"

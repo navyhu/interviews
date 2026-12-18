@@ -35,13 +35,38 @@ const ctx=await call('agent/context')
 if(ctx.instanceId!==instanceId||ctx.environment!==env)throw Error('Wrong target')
 const print=value=>console.log(JSON.stringify(value,null,2))
 if(file==='context'){print(ctx);process.exit(0)}
+function parentFor(slug){
+  const parent=ctx.categories.find(c=>c.slug===slug)
+  if(!parent)throw Error('Unknown category: '+slug+'. Check context.')
+  return parent
+}
+function checkChild(parent,slug){
+  if(!parentFor(parent).subcategories?.some(c=>c.slug===slug))
+    throw Error('Unknown subcategory: '+parent+'/'+slug+'. Check context.')
+}
 if(file.startsWith('list:')){
-  const category=file.slice(5)
-  if(!ctx.categories.some(c=>c.slug===category))throw Error('Unknown category. Check context.')
-  print(await call('agent/questions?category='+encodeURIComponent(category)))
+  const [category,child,...extra]=file.slice(5).split('/')
+  parentFor(category)
+  if(extra.length)throw Error('Expected list:parent/child')
+  const params=new URLSearchParams({category})
+  if(child!==undefined){
+    checkChild(category,child)
+    params.set('subcategory',child)
+  }
+  print(await call('agent/questions?'+params))
   process.exit(0)
 }
 const data=JSON.parse(readFileSync(file,'utf8'))
+if(data?.createSubcategory){
+  const body={...data.createSubcategory,environment:env,instanceId}
+  parentFor(body.parent)
+  print(await call('agent/subcategories?dryRun=true',body))
+  if(flag){
+    if(!ctx.maintenance||ctx.reviewRequired)throw Error('Ask an administrator to create this subcategory')
+    print(await call('agent/subcategories?dryRun=false',body))
+  }
+  process.exit(0)
+}
 if(data && !Array.isArray(data) && Array.isArray(data.changes)){
   if(!data.changes.length || new Set(data.changes.map(c=>c.questionId)).size!==data.changes.length)
     throw Error('Use one command per question')
@@ -49,6 +74,7 @@ if(data && !Array.isArray(data) && Array.isArray(data.changes)){
   const commands=data.changes.map(c=>{
     if(!ctx.categories.some(k=>k.slug===c.category)||!c.questionId||!Number.isInteger(c.revision))
       throw Error('Check category, questionId and revision against list:<slug>')
+    if(c.patch?.subcategory!==undefined)checkChild(c.category,c.patch.subcategory)
     return {...c,environment:env,instanceId}
   })
   for(const command of commands){
@@ -62,6 +88,12 @@ if(data && !Array.isArray(data) && Array.isArray(data.changes)){
   process.exit(0)
 }
 if(!Array.isArray(data)||new Set(data.map(i=>i.externalId)).size!==data.length)throw Error('Expected array with unique externalId values')
+for(const item of data){
+  for(const parent of item.categorySlugs||[]){
+    if(!item.subcategorySlugs)console.warn(item.externalId,'legacy input, using',parent+'/general')
+    checkChild(parent,item.subcategorySlugs?item.subcategorySlugs[parent]:'general')
+  }
+}
 for(let i=0;i<data.length;i+=50){
   const batch={environment:env,instanceId,batchId:randomUUID(),items:data.slice(i,i+50)}
   const preview=await call('imports/questions?dryRun=true',batch)

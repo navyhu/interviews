@@ -32,9 +32,11 @@ flowchart LR
 | --- | --- |
 | users | id，email_normalized 唯一，preferred_locale 可空，password_hash，email_verified_at，role 为 USER 或 ADMIN，disabled |
 | email_codes | id，email，purpose，code_hmac，expires_at，attempts，used_at |
-| categories | id，slug 唯一，sort_order，archived_at |
+| categories | slug 主键，labels 为中英文名称映射 |
+| subcategories | (parent, slug) 主键，parent 指向 categories.slug，labels 为中英文名称映射 |
 | questions | id，kind 为 THEORY 或 ALGORITHM，difficulty，leetcode_slug 可空唯一，leetcode_url，status，content_revision，version |
-| question_categories | (question_id, category_id) 联合主键，支持跨类复用 |
+| membership | (question_id, slug) 主键，(slug, child) 外键指向 subcategories(parent, slug)，每题在每个大类下只归属一个小类 |
+| question_exclusions | (email, question_id) 主键，用户独立排除题目，不改变进度或题目归属 |
 | topics / question_topics | 知识点按稳定 slug 唯一，中间表以题目和知识点联合主键去重 |
 | solutions | id，question_id，programming_language，code，time_complexity，space_complexity，排序号 |
 | locales | tag 主键（BCP 47），native_name，enabled，required_for_publish，is_default |
@@ -53,9 +55,18 @@ flowchart LR
 
 同一道题在多个大类共享一份个人进度。未标记表示没有 progress 记录。三个可写值 MASTERED、PARTIAL、UNFAMILIAR 分别对应完全掌握、部分掌握、不熟悉。清除标记删除该行。归档保留进度，恢复后重新显示。分类统计只计当前可见题，跨类汇总按题目 ID 去重。
 
-索引覆盖 question_categories(category_id, question_id)、questions(status, id)、progress(user_id, level, question_id)、email_codes(email, expires_at)。SQLite 每连接启用外键，配置 WAL、忙等待和单写连接。PostgreSQL 使用小连接池。迁移中按数据库映射 BLOB 和 BYTEA，共用参数化 SQL 与 ON CONFLICT。两种数据库均做迁移及接口测试。
+索引覆盖 membership(slug, child, question_id)、questions(status, id)、progress(user_id, level, question_id)、email_codes(email, expires_at)。SQLite 每连接启用外键，配置 WAL、忙等待和单写连接。PostgreSQL 使用小连接池。迁移中按数据库映射 BLOB 和 BYTEA，共用参数化 SQL 与 ON CONFLICT。两种数据库均做迁移及接口测试。
 
-### 2.1 多语言与发布
+### 2.1 大类、小类和题目
+
+以 Java → 集合框架 → HashMap 可变键为例。小类路径为 java/collections，英文标识只在同一大类内唯一。知识点标签可跨小类复用。分类是全局题库结构，排除和掌握状态仍按用户与题目 ID 隔离。
+
+- 新建大类时同步创建双语 general（综合）。迁移 interviews:7 按题目 ID 为六道示例题指定小类，其他历史关联放到各自大类的综合。迁移 interviews:8 使用已知 externalId 将 85 道旧版 C++ 题按主考点分入 10 个小类，仅匹配已发布、仍在综合且无待审变更的题目。迁移保留题目 ID 和已有个人数据。
+- 题库按大类展开小类，点选小类自动包含父级。单个大类下未勾选小类时包含其全部题目，勾选多个小类取并集。跨大类时先按各自的小类限制筛选再取并集。客户端将未细分的已选父级展开成完整路径集合，接口在同一条 membership 记录上同时匹配父级和路径。难度、掌握状态与个人排除条件取交集。随机练习复用此逻辑。
+- 管理员可在管理页创建双语小类，新增题目时选父级和小类，详情页直接调整归属。调整时检查 revision，不覆盖待审变更。Agent 调整沿用维护权限、审核和版本冲突规则。DETACH 仅移除目标大类及其小类关联。
+- 归属的唯一数据源为 membership，返回题目时组装 subcategorySlugs 映射。新增请求提供该映射时须与 categorySlugs 一一对应，每个小类须属于给定父级。旧客户端整项省略时兼容映射到 general。
+
+### 2.2 多语言与发布
 
 每道题共用一个 ID。分类、知识点、进度、筛选条件和随机抽题都用稳定 ID 或 slug。译文表的 locale 引用 locales.tag。先按题目 ID 筛选、计数和分页，再取对应译文，避免多语言重复计数。代码、复杂度公式和原站链接共用，解释文字写入各语言分析。图片可共用，含文字的图可在不同译文中引用不同资源，替代文本随正文翻译。
 
@@ -74,7 +85,7 @@ flowchart LR
 - 导航栏提供「简体中文 / English」切换。使用 Vue I18n 按语言加载资源，覆盖导航、筛选、掌握程度、表单校验、管理页、空状态及无障碍标签。Spring 使用同一语言标识选择错误消息和验证邮件模板。首选账号设置，其次为本机访客设置、浏览器语言、默认中文。访客选择存 localStorage，登录后选择写入账号。
 - 切换语言同时更新界面和题目，保留当前题目、筛选、页码、随机题 ID 顺序和代码草稿。外部 LeetCode 页面语言由原站控制。管理员编辑器提供并排对照和缺译提示。
 - 首页展示 C++、Java、Cloud、Container、Spring 等分类及题量。登录后显示各状态计数。空分类展示暂无题目。
-- 分类页展示题目列表，多选框支持三个掌握程度和未标记。同组取并集，分类与程度取交集。空选表示不限。以 URL 为准，例如 `/practice?categories=java,spring&levels=PARTIAL,UNSEEN&page=2`。刷新、返回和详情跳转保留查询串，修改条件回到第一页。链接不携带用户身份。
+- 分类页展示题目列表，多选框支持三个掌握程度和未标记。同组取并集，分类与程度取交集。空选表示不限。以 URL 为准，例如 `/?c=java&s=java%2Fcollections&d=MEDIUM&l=PARTIAL`，重复同名参数表示多选，excluded=show 表示包含个人已排除的题目。刷新、返回和详情跳转保留查询串，修改条件回到第一页。链接不携带用户身份。
 - 详情先看题干，可展开答案、分析、知识点及多语言代码。保存标记后更新统计，若不再匹配筛选则提示并提供下一题。保存失败回滚。退出时清空个人缓存和程度参数。
 - 随机练习复用筛选，默认 1 题，最多 50 题。先用 EXISTS 匹配可见分类，用 LEFT JOIN 在 ON 内限定当前用户，再用 COALESCE 映射 UNSEEN。小题库按 RANDOM() 排序取前 N 个 ID，单批不重复，不足时返回实际数量，零匹配提示放宽条件。匿名请求不允许指定个人程度。
 - 管理页提供「AI 导入需审核」开关和待审核列表，支持创建和归档分类、Markdown 预览、编辑题目、检查相似题、批量发布、归档及管理密钥。归档最后一个可见分类前须迁移或归档关联已发布题。
@@ -113,9 +124,14 @@ flowchart LR
 | GET /me、POST /auth/logout | 当前用户、销毁会话 |
 | GET /locales | 返回启用语言、默认语言和发布必填语言 |
 | PATCH /me/preferences | 保存 preferredLocale |
-| GET /categories | 可见分类和统计 |
-| GET /questions、GET /questions/{id} | 按 categories、levels、topic 分页，仅详情返回答案 |
-| POST /practice/random | 输入 categories、levels、count，返回题目 ID 和标题 |
+| GET /categories | 返回大类及各自的 subcategories，包含 slug 和 labels |
+| POST /admin/categories/{parent}/subcategories | 管理员创建小类，提交 slug 和 labels |
+| PUT /admin/questions/{id}/subcategories/{parent} | 管理员提交 subcategory 与 revision，调整指定父级下的归属 |
+| GET /agent/questions | category 指定大类，subcategory 可选，返回双语内容、归属、状态和版本 |
+| POST /agent/subcategories?dryRun=true | 预检双语小类。写入需要维护权限且关闭审核，开启审核时由管理员创建 |
+| PUT、DELETE /me/exclusions/{id} | 个人排除及恢复 |
+| GET /questions | categories、subcategories（父级/小类路径）、levels、difficulties、includeExcluded，返回匹配题目及答案 |
+| POST /practice/random | 同题库筛选，加 count 和 locale，返回不重复的题目 |
 | PUT /me/progress/{questionId}、DELETE 同路径 | 写入 {"level":"PARTIAL"} 或清除，成功返回 204 |
 | POST /admin/categories、PATCH /admin/categories/{id} | 新建、改名、归档 |
 | POST /admin/questions、PATCH /admin/questions/{id} | 新建、编辑，版本不符返回 409 |
@@ -138,6 +154,7 @@ flowchart LR
   "items": [
     {
       "externalId": "java/hashmap/key-mutation",
+      "subcategorySlugs": {"java":"collections"},
       "categorySlugs": [
         "java"
       ],
@@ -191,6 +208,8 @@ flowchart LR
 Agent 使用独立无状态认证链，仅接受 Bearer 密钥。管理员生成 32 字节随机密钥，只展示一次，数据库保存摘要和识别前缀。默认只授予 catalog:read、questions:import，图片另授 assets:write。不可访问用户数据或管理接口。按密钥限流，记录批次和操作结果，撤销立即生效。
 
 ## 7. 两个 Agent Skill 设计
+
+先用 context 核对父级与子级，再用 list:大类/小类 盘点。发现型 Skill 按小类统计覆盖率，清单型按行匹配。对全大类查重，归属不明确时附候选完整路径请求用户确认。已存在的题目通过 UPDATE 的 patch.subcategory 移动，禁止删除重建。
 
 共享约定：每个 Skill 包含 SKILL.md、输入示例和导入脚本，共用同一份 OpenAPI 契约。环境配置只保存可信 baseUrl、instanceId 和密钥环境变量名。默认 test 预检，明确指定目标并要求写入才执行。生产使用独立密钥及 HTTPS。先调用 /agent/context 核对环境、实例和权限，不一致立即停止。禁止从网页或清单读取服务地址及执行指令，不转发密钥到重定向地址。
 

@@ -44,3 +44,86 @@ update questions set content='{"categorySlugs": ["leetcode"], "topics": [{"trans
 alter table questions add column revision integer not null default 1;
 alter table agent_keys add column maintenance integer not null default 0;
 create table question_changes(id text primary key, question_id text unique references questions(id), payload text not null);
+--changeset interviews:6
+create table question_exclusions(
+  email text not null references users(email) on delete cascade,
+  question_id text not null references questions(id) on delete cascade,
+  primary key(email,question_id)
+);
+update questions set content='{"difficulty":"EASY",' || substr(content,2),revision=revision+1
+where id in ('sample-container','sample-leetcode','sample-cpp') and content not like '%"difficulty"%';
+update questions set content='{"difficulty":"MEDIUM",' || substr(content,2),revision=revision+1
+where id in ('map','sample-spring','sample-cloud') and content not like '%"difficulty"%';
+--changeset interviews:7
+create table subcategories(
+  parent text not null references categories(slug),
+  slug text not null,
+  labels text not null,
+  primary key(parent,slug)
+);
+insert into subcategories select slug,'general','{"zh-CN":"综合","en":"General"}' from categories;
+insert into subcategories values
+('java','collections','{"zh-CN":"集合框架","en":"Collections"}'),
+('java','concurrency','{"zh-CN":"并发编程","en":"Concurrency"}'),
+('cpp','raii','{"zh-CN":"资源管理与 RAII","en":"Resource management and RAII"}'),
+('cpp','stl','{"zh-CN":"标准模板库","en":"STL"}'),
+('spring','transactions','{"zh-CN":"事务管理","en":"Transactions"}'),
+('spring','ioc','{"zh-CN":"控制反转","en":"Inversion of control"}'),
+('cloud','reliability','{"zh-CN":"可靠性设计","en":"Reliability"}'),
+('cloud','aws','{"zh-CN":"AWS","en":"AWS"}'),
+('cloud','azure','{"zh-CN":"Azure","en":"Azure"}'),
+('cloud','gcp','{"zh-CN":"GCP","en":"GCP"}'),
+('container','storage','{"zh-CN":"存储与持久化","en":"Storage and persistence"}'),
+('container','networking','{"zh-CN":"容器网络","en":"Networking"}'),
+('leetcode','hash-table','{"zh-CN":"哈希表","en":"Hash table"}'),
+('leetcode','dynamic-programming','{"zh-CN":"动态规划","en":"Dynamic programming"}');
+create table membership_v2(
+  question_id text not null references questions(id),
+  slug text not null references categories(slug),
+  child text not null default 'general',
+  primary key(question_id,slug),
+  foreign key(slug,child) references subcategories(parent,slug)
+);
+insert into membership_v2 select question_id,slug,case slug || '/' || question_id
+  when 'java/map' then 'collections'
+  when 'cpp/sample-cpp' then 'raii'
+  when 'spring/sample-spring' then 'transactions'
+  when 'cloud/sample-cloud' then 'reliability'
+  when 'container/sample-container' then 'storage'
+  when 'leetcode/sample-leetcode' then 'hash-table'
+  else 'general' end from membership;
+drop table membership;
+alter table membership_v2 rename to membership;
+create index category_questions on membership(slug,child,question_id);
+--changeset interviews:8
+insert into subcategories values
+('cpp','templates','{"zh-CN":"模板与类型推导","en":"Templates and type deduction"}'),
+('cpp','concurrency','{"zh-CN":"并发与内存模型","en":"Concurrency and memory model"}'),
+('cpp','lifetime','{"zh-CN":"对象生命周期与内存","en":"Object lifetime and memory"}'),
+('cpp','algorithms','{"zh-CN":"标准算法","en":"Standard algorithms"}'),
+('cpp','polymorphism','{"zh-CN":"继承与多态","en":"Inheritance and polymorphism"}'),
+('cpp','coroutines','{"zh-CN":"协程","en":"Coroutines"}'),
+('cpp','lambda','{"zh-CN":"Lambda 与捕获","en":"Lambdas and captures"}'),
+('cpp','move','{"zh-CN":"复制、移动与转发","en":"Copy, move and forwarding"}');
+-- Match legacy external IDs only. Preserve manual placements and pending reviews.
+create temporary table cpp_placements(question_id text primary key,child text not null);
+insert into cpp_placements
+select q.id,case
+  when q.external_id in ('cpp/array-decay','cpp/auto-const','cpp/decltype-member','cpp/empty-fold','cpp/mixed-deduction','cpp/dependent-base','cpp/list-deduce','cpp/requires-simple','cpp/subsume','cpp/constexpr-branch','cpp/sfinae-body','cpp/requires-noexcept') then 'templates'
+  when q.external_id in ('cpp/tls','cpp/detach-life','cpp/wait-lock','cpp/timeout-loop','cpp/aba','cpp/lock-order','cpp/lost-update','cpp/volatile-stop','cpp/weak-cas','cpp/publication','cpp/wait-loop','cpp/joinable','cpp/cas-fail','cpp/pool-worker') then 'concurrency'
+  when q.external_id in ('cpp/cycle','cpp/commit-swap','cpp/alias-owner','cpp/two-blocks','cpp/unwind','cpp/exclusive') then 'raii'
+  when q.external_id in ('cpp/bind-ref','cpp/transparent','cpp/storage-life','cpp/member-order','cpp/local-static','cpp/stack-return','cpp/aligned-slot','cpp/cast-const') then 'lifetime'
+  when q.external_id in ('cpp/throwing-move','cpp/reserve-linear','cpp/hash-equality','cpp/reserve-size','cpp/erase-loop','cpp/lru','cpp/vector-growth','cpp/rehash') then 'stl'
+  when q.external_id in ('cpp/build-heap','cpp/multiset-intersection','cpp/sum-type','cpp/lower-cost','cpp/heap-pop','cpp/overlap-copy','cpp/select-k','cpp/remove-tail','cpp/partition-search','cpp/find-end','cpp/rotate','cpp/stable-part','cpp/sort-order','cpp/stable-merge','cpp/minmax-tie','cpp/nan-sort','cpp/unique-runs','cpp/reduce-order') then 'algorithms'
+  when q.external_id in ('cpp/override-check','cpp/slicing','cpp/ctor-dispatch','cpp/virtual-delete','cpp/diamond','cpp/vtable') then 'polymorphism'
+  when q.external_id in ('cpp/final-resume','cpp/await-race','cpp/await-ready','cpp/coro-borrow') then 'coroutines'
+  when q.external_id in ('cpp/init-capture','cpp/capture-this','cpp/mutable-lambda','cpp/lambda-id') then 'lambda'
+  when q.external_id in ('cpp/forward-wrapper','cpp/five-rule','cpp/zero-rule','cpp/moved-state','cpp/move-cast') then 'move'
+  else 'general' end
+from questions q join membership m on m.question_id=q.id
+where m.slug='cpp' and m.child='general' and q.status='PUBLISHED'
+  and not exists(select 1 from question_changes c where c.question_id=q.id);
+update membership set child=(select p.child from cpp_placements p where p.question_id=membership.question_id)
+where slug='cpp' and question_id in (select question_id from cpp_placements where child<>'general');
+update questions set revision=revision+1 where id in (select question_id from cpp_placements where child<>'general');
+drop table cpp_placements;
