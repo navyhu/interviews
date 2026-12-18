@@ -42,7 +42,7 @@ ADMIN_EMAIL=admin@example.com java -jar target/interviews-1.0.jar
 - [按清单导入](skills/import-question-list/SKILL.md)
 - [双语 JSON 数组示例](skills/example.json)
 
-从仓库根目录使用共享脚本。先将密钥放入当前进程的 INTERVIEWS_TEST_KEY 环境变量，避免写入仓库。默认连接本地服务。最后一条会写入测试库。
+从仓库根目录使用共享脚本。将 INTERVIEWS_TEST_KEY 填入 skills/.env，脚本每次启动自动读取，终端同名环境变量优先。请勿提交密钥。默认连接本地服务。最后一条会写入测试库。
 
 ```sh
 node skills/import.mjs test context
@@ -76,3 +76,15 @@ node skills/import.mjs test skills/example.json --write
 - LeetCode 提供站内代码草稿和原站新标签页提交。草稿只存在当前页面内存，刷新后清空。没有启用 iframe 或站内执行代码。
 - 图片存库，当前仅管理员可上传。Agent 导入文本和已有图片引用。两个 Skill 依赖外部 Agent 搜集资料，应用自身不调用模型。
 - 生产开放前仍需实测 PostgreSQL、真实邮箱、代理限流及备份恢复。
+
+### 维护已有分类
+
+两个 Skill 都支持按分类盘点并维护。旧 API Key 可继续新增、盘点和预检。写入维护操作需在「管理 → API Keys」勾选维护权限后生成密钥，再配置对应环境的 KEY。启用审核时管理员在待审核列表批准或拒绝变更。
+
+```sh
+node skills/import.mjs test context
+node skills/import.mjs test list:java
+node skills/import.mjs test skills/changes.example.json
+```
+
+最后一条仅预检。按实际盘点结果准备变更文件并核对差异，追加 --write 后才执行。UPDATE 按字段修改，数组整体替换。DETACH 只移出所选分类，ARCHIVE 从所有分类隐藏，RESTORE 恢复展示。版本冲突需重新盘点。各题独立提交，批次中断时已完成的操作不会回滚。

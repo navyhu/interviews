@@ -20,6 +20,8 @@ const labels = {
   programmingLanguage:['编程语言','Programming language'],
   solutionCode:['解法代码','Solution code'],timeComplexity:['时间复杂度','Time complexity'],spaceComplexity:['空间复杂度','Space complexity'],
   addSolution:['添加解法','Add solution'],removeSolution:['删除解法','Remove solution'],
+  maintenance:['允许修改、移出、归档和恢复题目','Allow editing, detaching, archiving and restoring questions'],
+  approve:['批准','Approve'],reject:['拒绝','Reject'],UPDATE:['修改','Edit'],ARCHIVE:['归档','Archive'],RESTORE:['恢复','Restore'],DETACH:['移出分类','Remove from category'],
   batch:['练习题数','Practice size'],wrap:['换行','Wrap'],sources:['来源','Sources'],slug:['英文标识','Slug'],end:['结束练习','End practice']
 }
 const messages=Object.fromEntries(['zh-CN','en'].map((l,i)=>[l,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))]))

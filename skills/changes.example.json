@@ -1,0 +1,16 @@
+{
+  "changes": [
+    {
+      "action": "UPDATE",
+      "category": "java",
+      "questionId": "map",
+      "revision": 1,
+      "patch": {
+        "translations": {
+          "zh-CN": {"title": "修改 HashMap 的键为什么可能导致查找失败？"},
+          "en": {"title": "Why can mutating a HashMap key break lookup?"}
+        }
+      }
+    }
+  ]
+}

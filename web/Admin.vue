@@ -5,6 +5,7 @@ const {t,locale}=useI18n()
 const props=defineProps<{api:Function,cats:any[]}>()
 const emit=defineEmits(['reload'])
 const api=props.api
+const maintenance=ref(false),changes=ref<any[]>([])
 const keys=ref<any[]>([]),pending=ref<any[]>([]),review=ref(false),secret=ref('')
 const languages=['zh-CN','en']
 const category=reactive({slug:'',labels:{}})
@@ -15,6 +16,7 @@ const fields={title:'title',promptMd:'prompt',answerMd:'answer',analysisMd:'anal
 const texts=ref<any>({'zh-CN':{},en:{}}),topics=ref<any>({'zh-CN':{},en:{}})
 async function refresh(){
   review.value=(await api('admin/import-settings')).reviewRequired
+  changes.value=await api('admin/changes')
   keys.value=await api('admin/api-keys')
   const [zh,en]=await Promise.all(languages.map(l=>api('questions?pending=true&locale='+l)))
   pending.value=zh.map(q=>({...q,other:en.find(x=>x.id===q.id)}))
@@ -64,13 +66,21 @@ async function upload(e:Event){
 <button type="button" @click="solutions.push(newSolution(''))">+ {{t('addSolution')}}</button>
 </template>
 <button class="primary">{{t('publish')}}</button></form></details>
-<details><summary>{{t('pending')}} · {{pending.length}}</summary>
+<details><summary>{{t('pending')}} · {{pending.length+changes.length}}</summary>
 <label class="row"><input type="checkbox" v-model="review" @change="change('import-settings','PUT',{reviewRequired:review})">{{t('review')}}</label>
+<section v-for="item in changes" :key="item.id">
+<h3>{{t(item.command.action)}} · {{item.command.category}} · {{item.title}}</h3>
+<small>{{item.command.questionId}} · {{item.categories.join(" / ")}}</small>
+<pre v-if="item.command.patch" class="wrap">{{JSON.stringify(item.command.patch,null,2)}}</pre>
+<button class="primary" @click="change('changes/'+item.id+'?approve=true','POST')">{{t('approve')}}</button>
+<button @click="change('changes/'+item.id+'?approve=false','POST')">{{t('reject')}}</button>
+</section>
 <div v-for="q in pending"><template v-for="v in [q,q.other]"><section v-if="v"><h3>{{v.title}}</h3><p>{{v.promptMd}}</p><p>{{v.answerMd}}</p><p>{{v.analysisMd}}</p></section></template><section v-for="sol in q.solutions">{{sol.programmingLanguage}}<pre>{{sol.code}}</pre></section><button @click="change('questions/publish','POST',[q.id])">{{t('publish')}}</button></div>
 </details>
 <details><summary>API Keys</summary>
-<button @click="change('api-keys','POST')">{{t('key')}}</button>
+<label class="row"><input type="checkbox" v-model="maintenance">{{t('maintenance')}}</label>
+<button @click="change('api-keys?maintenance='+maintenance,'POST')">{{t('key')}}</button>
 <pre class="wrap" v-if="secret">{{secret}}</pre>
-<div v-for="k in keys">{{k.id}} <button @click="change('api-keys/'+k.id,'DELETE')">{{t('revoke')}}</button></div>
+<div v-for="k in keys">{{k.id}} <small v-if="k.maintenance">{{t('maintenance')}}</small> <button @click="change('api-keys/'+k.id,'DELETE')">{{t('revoke')}}</button></div>
 </details>
 </template>

@@ -45,8 +45,9 @@ class AppTest {
         mvc.perform(get(api+"questions?levels=PARTIAL").session(second)).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(api+"questions")).andExpect(jsonPath("$[0].level").value("UNSEEN"));
     }
+    @org.springframework.transaction.annotation.Transactional
     @Test void imports() throws Exception {
-        db.update("insert into agent_keys values(?,?,?)","k",catalog.hash("sample"),Long.MAX_VALUE);
+        db.update("insert into agent_keys(id,digest,expires) values(?,?,?)","k",catalog.hash("sample"),Long.MAX_VALUE);
         String text="{\"title\":\"Test\",\"answerMd\":\"a\",\"analysisMd\":\"b\",\"promptMd\":\"p\"}";
         String payload="""
         {"environment":"test","instanceId":"local","items":[{"externalId":"x","categorySlugs":["cloud"],
@@ -66,5 +67,38 @@ class AppTest {
         mvc.perform(get(api+"questions?categories=cloud")).andExpect(jsonPath("$.length()").value(2));
         db.update("delete from agent_keys");
         mvc.perform(get(api+"agent/context").header("Authorization","Bearer sample")).andExpect(status().isUnauthorized());
+    }
+    private org.springframework.test.web.servlet.ResultActions command(String action,int revision,boolean dry) throws Exception {
+        String patch=action.equals("UPDATE")?",\"patch\":{\"translations\":{\"en\":{\"title\":\"New title\"}}}":"";
+        String data="""
+            {"environment":"test","instanceId":"local","category":"java","questionId":"map",
+             "action":"%s","revision":%d%s}
+            """.formatted(action,revision,patch);
+        return mvc.perform(post(api+"agent/changes?dryRun="+dry).header("Authorization","Bearer editor")
+            .contentType("application/json").content(data));
+    }
+
+    @Test @org.springframework.transaction.annotation.Transactional
+    void maintenance() throws Exception {
+        db.update("insert into agent_keys values(?,?,?,0)","editor",catalog.hash("editor"),Long.MAX_VALUE);
+        db.update("update settings set review=0");
+        mvc.perform(get(api+"agent/questions?category=java").header("Authorization","Bearer editor"))
+            .andExpect(jsonPath("$[0].item.translations.en.title").exists())
+            .andExpect(jsonPath("$[0].revision").value(1));
+        command("UPDATE",1,true).andExpect(jsonPath("$.after.translations.en.title").value("New title"));
+        command("UPDATE",1,false).andExpect(status().isForbidden());
+        db.update("update agent_keys set maintenance=1 where id='editor'");
+        command("UPDATE",1,false).andExpect(jsonPath("$.revision").value(2));
+        command("ARCHIVE",1,false).andExpect(status().isConflict());
+        command("DETACH",2,false).andExpect(status().isUnprocessableEntity());
+        command("ARCHIVE",2,false).andExpect(jsonPath("$.revision").value(3));
+        mvc.perform(get(api+"questions?categories=java")).andExpect(jsonPath("$.length()").value(0));
+        command("RESTORE",3,false).andExpect(jsonPath("$.revision").value(4));
+        db.update("update settings set review=1");
+        command("ARCHIVE",4,false).andExpect(jsonPath("$.status").value("PENDING_REVIEW"));
+        mvc.perform(get(api+"questions?categories=java&locale=en")).andExpect(jsonPath("$[0].title").value("New title"));
+        var payload=db.queryForObject("select payload from question_changes where question_id='map'",String.class);
+        catalog.maintain(catalog.parse(payload),false,true);
+        mvc.perform(get(api+"questions?categories=java")).andExpect(jsonPath("$.length()").value(0));
     }
 }
