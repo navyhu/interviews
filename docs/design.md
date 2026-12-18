@@ -133,6 +133,7 @@ flowchart LR
 ```json
 {
   "environment": "test",
+  "instanceId": "local",
   "batchId": "java-001",
   "items": [
     {

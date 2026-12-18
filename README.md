@@ -1,2 +1,78 @@
-# interviews
-# interviews
+# Recall · 程序员面试复习
+
+Vue 3 + TypeScript + Vue I18n，Spring Boot 3 + Java 21，Liquibase 管理 SQLite 和 PostgreSQL。当前为可运行的首版。完整目标见 [设计文档](docs/design.md)。
+
+## 本地试用
+
+启动 Docker Desktop，在仓库根目录运行
+
+```sh
+docker compose up --build
+```
+
+打开 [题库](http://localhost:8080)，访客可阅读、筛选分类及随机练习。首次启动自带六道双语示例。使用 admin@example.com 注册，去 [Mailpit](http://localhost:8025) 查看本地验证码，设置至少八位密码后登录。其他邮箱注册为普通用户。Mailpit 会接收所有测试邮件，本地配置只供本人测试，切勿公开映射端口。
+
+Compose 默认使用 SQLite。切换数据库前停止原实例，保留数据卷。
+
+```sh
+docker compose down
+DB_TYPE=postgresql docker compose --profile postgres up --build
+```
+
+数据库相互独立，切换不会自动复制题库和账号。普通停止使用 docker compose --profile postgres down。
+
+## 开发和验证
+
+需要 JDK 21、Maven 3.9、Node 22 以上。应用默认连接 localhost:1025 的 SMTP，注册测试可单独启动邮件容器并映射端口。
+
+```sh
+docker compose run --rm -d -p 127.0.0.1:1025:1025 mail
+(cd web && npm ci && npm run build)
+mvn package
+ADMIN_EMAIL=admin@example.com java -jar target/interviews-1.0.jar
+```
+
+另开终端运行 `cd web && npm run dev` 即可通过 Vite 代理访问后端。单独执行 `mvn test` 使用内存 SQLite 与模拟邮件，测试无需 Docker。前端静态资源在 Maven 打包时从 web/dist 复制进 JAR。
+
+## 题库与 Agent
+
+管理员可在管理面板创建分类、添加双语题目、上传 PNG/JPEG、开启导入审核、生成与撤销密钥。正文支持 Markdown。每把密钥有效 90 天，明文仅创建时展示。开发者调用会话写接口时需发送 X-Interviews: 1 请求头，禁止跨域开放该头。Agent 使用 Authorization Bearer 密钥。
+
+- [按分类搜索](skills/discover-interview-questions/SKILL.md)
+- [按清单导入](skills/import-question-list/SKILL.md)
+- [双语 JSON 数组示例](skills/example.json)
+
+从仓库根目录使用共享脚本。先将密钥放入当前进程的 INTERVIEWS_TEST_KEY 环境变量，避免写入仓库。默认连接本地服务。最后一条会写入测试库。
+
+```sh
+node skills/import.mjs test context
+node skills/import.mjs test skills/example.json
+node skills/import.mjs test skills/example.json --write
+```
+
+生产将 test 换成 prod，并配置 INTERVIEWS_PROD_URL、INTERVIEWS_PROD_INSTANCE、INTERVIEWS_PROD_KEY。实例 ID 和环境必须与服务匹配。每批最多 50 条，客户端默认预检，显式 --write 才提交。校验通过默认直接发布，开启审核后仅新导入题进入待审核列表。重复 externalId 内容有变化时返回冲突。
+
+## 部署演示环境
+
+在 Neon 创建 PostgreSQL 数据库，在 Render 新建 Docker Web Service 指向本仓库，健康检查使用 /actuator/health。配置以下环境变量，密钥放在托管平台的 Secret 设置中。
+
+| 变量 | 配置 |
+| --- | --- |
+| DB_TYPE | postgresql |
+| JDBC_URL | jdbc:postgresql://主机/库名?sslmode=require |
+| DB_USER、DB_PASSWORD | 数据库凭据 |
+| APP_ENV、INSTANCE_ID | prod 和唯一实例名 |
+| ADMIN_EMAIL | 本人控制并可完成验证的管理员邮箱 |
+| OTP_HMAC_SECRET | 随机长密钥，保持跨重启稳定 |
+| MAIL_API_KEY、MAIL_FROM | Resend 密钥和已验证发件地址 |
+| SERVER_SERVLET_SESSION_COOKIE_SECURE | HTTPS 环境设置 true |
+
+平台提供 PORT 时自动使用。免费实例有休眠和存储限制，勿在临时文件系统上保存 SQLite 数据。部署后检查收件、注册、导入及重启持久化。该部署流程尚未在云端实测。
+
+## 当前范围
+
+- 题库按语言一次返回全部可见题目，适用于小型题库。前端过滤，随机练习由后端抽取。暂未实现大规模分页、在线编辑归档、完整审计和多实例会话。
+- 双语题目使用翻译表，分类与知识点使用语言映射。增加语言需同步修改后端 locales、前端语言资源和编辑器，并回填历史译文。
+- LeetCode 提供站内代码草稿和原站新标签页提交。草稿只存在当前页面内存，刷新后清空。没有启用 iframe 或站内执行代码。
+- 图片存库，当前仅管理员可上传。Agent 导入文本和已有图片引用。两个 Skill 依赖外部 Agent 搜集资料，应用自身不调用模型。
+- 生产开放前仍需实测 PostgreSQL、真实邮箱、代理限流及备份恢复。

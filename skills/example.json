@@ -1,0 +1,42 @@
+[
+  {
+    "externalId": "java/hashmap/key-design",
+    "categorySlugs": [
+      "java"
+    ],
+    "kind": "THEORY",
+    "topics": [
+      {
+        "slug": "hash-table",
+        "translations": {
+          "zh-CN": {
+            "name": "哈希表"
+          },
+          "en": {
+            "name": "Hash table"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html",
+        "title": "Map"
+      }
+    ],
+    "translations": {
+      "zh-CN": {
+        "title": "如何设计 HashMap 的复合键？",
+        "promptMd": "用租户和用户标识作为键时应注意什么？",
+        "answerMd": "将两个标识都纳入相等性判断和哈希计算。",
+        "analysisMd": "可用两个不可变字符串组成 record。相同用户标识在不同租户中必须保持可区分。"
+      },
+      "en": {
+        "title": "How do you design a composite HashMap key?",
+        "promptMd": "How should a key represent a tenant and user ID?",
+        "answerMd": "Include both identifiers in equality and hash calculations.",
+        "analysisMd": "A record with two immutable strings works. Equal user IDs from different tenants must remain distinct."
+      }
+    }
+  }
+]

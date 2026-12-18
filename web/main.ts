@@ -1,0 +1,26 @@
+import {createApp} from 'vue'
+import {createI18n} from 'vue-i18n'
+import App from './App.vue'
+import './style.css'
+
+const labels = {
+  library:['题库','Library'],login:['登录','Sign in'],register:['注册','Register'],logout:['退出','Sign out'],
+  'reset-password':['重设密码','Reset password'],send:['获取验证码','Send code'],code:['验证码','Verification code'],
+  password:['密码（至少 8 位）','Password (8+ characters)'],email:['邮箱','Email'],admin:['管理','Manage'],
+  categories:['面试分类','Categories'],levels:['掌握程度','Mastery'],all:['全部','All'],random:['随机练习','Shuffle'],
+  MASTERED:['完全掌握','Mastered'],PARTIAL:['部分掌握','Learning'],UNFAMILIAR:['不熟悉','Unfamiliar'],UNSEEN:['未标记','Unmarked'],
+  filter:['筛选','Filters'],apply:['查看题目','View questions'],answer:['参考答案','Answer'],analysis:['思路分析','Explanation'],
+  reveal:['查看答案','Show answer'],hide:['收起答案','Hide answer'],next:['下一题','Next'],empty:['没有符合条件的题目','No matching questions'],
+  practice:['面试练习','Interview practice'],draft:['代码草稿（刷新后清空）','Code draft (cleared on refresh)'],copy:['复制','Copy'],
+  open:['在 LeetCode 做题 ↗','Open LeetCode ↗'],mark:['我的掌握程度','My progress'],signin:['登录以保存进度','Sign in to track progress'],
+  create:['创建分类','Create category'],save:['保存','Save'],review:['导入需审核','Review imports'],publish:['发布','Publish'],
+  key:['生成 API Key','Generate API key'],revoke:['撤销','Revoke'],pending:['待审核','Pending review'],add:['添加题目','Add question'],
+  error:['操作失败，请检查输入和访问权限','Request failed. Check input and permissions'],done:['完成','Done'],back:['返回','Back'],
+  title:['标题','Title'],prompt:['题干','Question'],topic:['知识点','Topic'],image:['上传图片','Upload image'],limit:['操作过于频繁，请稍后重试','Too many requests. Try again later'],
+  programmingLanguage:['编程语言','Programming language'],
+  solutionCode:['解法代码','Solution code'],timeComplexity:['时间复杂度','Time complexity'],spaceComplexity:['空间复杂度','Space complexity'],
+  addSolution:['添加解法','Add solution'],removeSolution:['删除解法','Remove solution'],
+  batch:['练习题数','Practice size'],wrap:['换行','Wrap'],sources:['来源','Sources'],slug:['英文标识','Slug'],end:['结束练习','End practice']
+}
+const messages=Object.fromEntries(['zh-CN','en'].map((l,i)=>[l,Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,v[i]]))]))
+createApp(App).use(createI18n({legacy:false,locale:localStorage.lang||(navigator.language.startsWith('en')?'en':'zh-CN'),messages})).mount('#app')

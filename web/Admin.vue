@@ -1,0 +1,76 @@
+<script setup lang="ts">
+import {ref,reactive,onMounted} from 'vue'
+import {useI18n} from 'vue-i18n'
+const {t,locale}=useI18n()
+const props=defineProps<{api:Function,cats:any[]}>()
+const emit=defineEmits(['reload'])
+const api=props.api
+const keys=ref<any[]>([]),pending=ref<any[]>([]),review=ref(false),secret=ref('')
+const languages=['zh-CN','en']
+const category=reactive({slug:'',labels:{}})
+const slug=ref('java'),url=ref('')
+const newSolution=(programmingLanguage='C++')=>({programmingLanguage,code:'',timeComplexity:'',spaceComplexity:''})
+const solutions=ref([newSolution()])
+const fields={title:'title',promptMd:'prompt',answerMd:'answer',analysisMd:'analysis'}
+const texts=ref<any>({'zh-CN':{},en:{}}),topics=ref<any>({'zh-CN':{},en:{}})
+async function refresh(){
+  review.value=(await api('admin/import-settings')).reviewRequired
+  keys.value=await api('admin/api-keys')
+  const [zh,en]=await Promise.all(languages.map(l=>api('questions?pending=true&locale='+l)))
+  pending.value=zh.map(q=>({...q,other:en.find(x=>x.id===q.id)}))
+}
+onMounted(refresh)
+async function change(path:string,method:string,data?:any){
+  const result=await api('admin/'+path,method,data)
+  if(result?.secret)secret.value=result.secret
+  await refresh();emit('reload')
+  return result
+}
+async function submit(){
+  const result=await change('questions','POST',{externalId:crypto.randomUUID(),categorySlugs:[slug.value],translations:texts.value,
+    topics:[{translations:topics.value}],...(url.value?{leetcodeUrl:url.value,solutions:solutions.value}:{})})
+  if(result.status==='CREATED'){texts.value={'zh-CN':{},en:{}};topics.value={'zh-CN':{},en:{}};url.value='';solutions.value=[newSolution()]}
+  alert(result.status)
+}
+async function upload(e:Event){
+  const form=new FormData()
+  form.append('file',(e.target as HTMLInputElement).files![0])
+  const {id}=await api('assets','POST',form)
+  for(const l of languages)texts.value[l].promptMd=(texts.value[l].promptMd||'')+'\n!['+(l==='en'?'Diagram':'示意图')+'](asset:'+id+')'
+}
+</script>
+<template>
+<details open><summary>{{t('create')}}</summary>
+<form @submit.prevent="change('categories','POST',category)">
+<input required v-model="category.slug" pattern="[a-z0-9-]+" :placeholder="t('slug')">
+<input required v-for="l in languages" v-model="category.labels[l]" :placeholder="l">
+<button class="primary">{{t('save')}}</button></form></details>
+<details><summary>{{t('add')}}</summary>
+<form @submit.prevent="submit">
+<select v-model="slug"><option v-for="c in cats" :value="c.slug">{{c.labels[locale]}}</option></select>
+<div class="pair"><div v-for="l in languages"><h3>{{l}}</h3>
+<input required v-model="topics[l].name" :placeholder="t('topic')">
+<textarea v-for="(label,key) in fields" required v-model="texts[l][key]" :placeholder="t(label)+' · Markdown'"></textarea></div></div>
+<label>{{t('image')}}<input type="file" accept="image/png,image/jpeg" @change="upload"></label>
+<input v-model="url" :required="slug==='leetcode'" placeholder="LeetCode URL">
+<template v-if="url">
+<fieldset v-for="(sol,i) in solutions" :key="i">
+<input required v-model.trim="sol.programmingLanguage" :placeholder="t('programmingLanguage')">
+<textarea required rows="7" spellcheck="false" v-model="sol.code" :placeholder="t('solutionCode')"></textarea>
+<input required v-model="sol.timeComplexity" :placeholder="t('timeComplexity')">
+<input required v-model="sol.spaceComplexity" :placeholder="t('spaceComplexity')">
+<button v-if="solutions.length>1" type="button" @click="solutions.splice(i,1)">{{t('removeSolution')}}</button>
+</fieldset>
+<button type="button" @click="solutions.push(newSolution(''))">+ {{t('addSolution')}}</button>
+</template>
+<button class="primary">{{t('publish')}}</button></form></details>
+<details><summary>{{t('pending')}} · {{pending.length}}</summary>
+<label class="row"><input type="checkbox" v-model="review" @change="change('import-settings','PUT',{reviewRequired:review})">{{t('review')}}</label>
+<div v-for="q in pending"><template v-for="v in [q,q.other]"><section v-if="v"><h3>{{v.title}}</h3><p>{{v.promptMd}}</p><p>{{v.answerMd}}</p><p>{{v.analysisMd}}</p></section></template><section v-for="sol in q.solutions">{{sol.programmingLanguage}}<pre>{{sol.code}}</pre></section><button @click="change('questions/publish','POST',[q.id])">{{t('publish')}}</button></div>
+</details>
+<details><summary>API Keys</summary>
+<button @click="change('api-keys','POST')">{{t('key')}}</button>
+<pre class="wrap" v-if="secret">{{secret}}</pre>
+<div v-for="k in keys">{{k.id}} <button @click="change('api-keys/'+k.id,'DELETE')">{{t('revoke')}}</button></div>
+</details>
+</template>
