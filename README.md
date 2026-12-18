@@ -114,3 +114,22 @@ node skills/import.mjs test ready.json
 ```
 
 来源记录分别标记 FIRST_HAND、INTERVIEWER 或 ANSWER_REFERENCE。详情页沿用来源链接展示标签，API 中保留原始标题、平台、定位和已知面试信息。来源是作者自述，采集时需核对原帖，脚本无法判断内容真伪。经明确授权后才能追加 --write。
+
+### 卡码笔记和 GitHub 八股文采集
+
+在 interviews 项目中直接发送下面任意一段。两个 Skill 都默认仅预检，不会自动把整理题视为真实面经。
+
+> 使用 skills/collect-kamacoder-interviews/SKILL.md，从 https://notes.kamacoder.com/base/ 和站内 C++、Java、大模型面试题栏目收集问题。每个大类先找 5 道，按现有小类标记，给出双语答案、原文定位和技术依据。分类不确定先问我，只预检。
+
+> 使用 skills/collect-github-interviews/SKILL.md，搜索 GitHub 公开的中英文八股仓库，按现有大类和小类查漏补缺。每个大类先找 5 道，提供原文件、提交和行号，跨仓库去重，只预检。
+
+公开内容优先匿名读取。可选凭据放在本机 skills/.env，按实际认证方式只设置需要的变量。不要提交或分享这些值。
+
+| 变量 | 何时使用 |
+| --- | --- |
+| KAMACODER_TOKEN | 确认站点支持 Bearer 后，运行卡码脚本时显式加 --bearer |
+| KAMACODER_COOKIE | 确认有权使用该站会话时显式加 --cookie，仅提供本站必要字段 |
+| INTERVIEWS_GITHUB_TOKEN | GitHub 公共 API 需要认证额度时显式加 --token，使用最小只读权限 |
+| INTERVIEWS_TEST_KEY | 仅用于本地 Recall 服务预检和授权导入 |
+
+卡码认证方式未实测，脚本不会尝试绕过登录或会员限制。使用 Node 22+ 与 Python 3，无需重启 Docker。详见 [卡码笔记](skills/collect-kamacoder-interviews/SKILL.md)、[GitHub](skills/collect-github-interviews/SKILL.md) 和 [共享入库约定](skills/study-workflow.md)。

@@ -1,0 +1,4 @@
+interface:
+  display_name: "卡码笔记面试题采集"
+  short_description: "从卡码笔记授权可读章节提炼面试题，标注双语分类和来源并预检"
+  default_prompt: "使用 $collect-kamacoder-interviews 按目录提取卡码笔记面试题，匹配已有大类和小类，标注来源后预检。"

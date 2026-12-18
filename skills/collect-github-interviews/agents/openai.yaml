@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub 面试题采集"
+  short_description: "搜索 GitHub 公开面试八股仓库，提取可追溯的双语分类题目并预检"
+  default_prompt: "使用 $collect-github-interviews 搜索公开面试题仓库，按大类和小类提取题目、标注原始文件与来源并预检。"
