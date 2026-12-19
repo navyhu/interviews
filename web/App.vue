@@ -116,7 +116,7 @@ async function switchLang(){
   await load()
   if(me.value.email)await api('me/preferences','PATCH',{locale:locale.value})
 }
-function choose(id:string){current.value=id;detail.value=true;show.value=false;window.scrollTo(0,0)}
+function choose(id:string){current.value=id;detail.value=true;show.value=false;if(window.matchMedia('(max-width:767px)').matches)window.scrollTo(0,0)}
 watch(()=>q.value?.id,()=>{show.value=false;selectedLanguage.value=''})
 watch([selected,childPaths,levels,difficulties,hideExcluded],()=>{
   const p=new URLSearchParams()
@@ -220,7 +220,7 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <small v-if="me.email">{{t(i.level)}}</small></button>
 <p v-if="!list.length">{{t('empty')}}</p>
 </section>
-<article v-if="q" @click="zoom">
+<article v-if="q" :key="q.id" @click="zoom">
 <div class="bar"><button class="back" @click="detail=false">← {{t('library')}}</button>
 <small>{{index+1}} / {{list.length}} · {{t(q.difficulty)}}</small>
 <button v-if="me.email" class="exclude" :disabled="changingExclusion" @click="toggleExclusion">{{t(q.excluded?'restore':'exclude')}}</button>
@@ -237,9 +237,9 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <span class="tag" v-for="topic in q.topics">{{topic.translations[locale].name}}</span>
 <h1>{{q.title}}</h1>
 <div v-html="md.render(q.promptMd)"></div>
-<template v-if="q.leetcodeUrl">
+<template v-if="q.leetcodeUrl || q.kamaUrl">
 <textarea rows="8" spellcheck="false" v-model="drafts[q.id]" :placeholder="t('draft')"></textarea>
-<div class="bar"><button @click="copy(drafts[q.id])">{{t('copy')}}</button><a :href="q.leetcodeUrl" target="_blank" rel="noopener noreferrer">{{t('open')}}</a></div>
+<div class="bar"><button @click="copy(drafts[q.id])">{{t('copy')}}</button><a :href="q.leetcodeUrl || q.kamaUrl" target="_blank" rel="noopener noreferrer">{{t(q.kamaUrl?'openKama':'open')}}</a></div>
 </template>
 <button class="outline" @click="show=!show">{{t(show?'hide':'reveal')}} {{show?'−':'+'}}</button>
 <section v-if="show" class="answer">
@@ -254,7 +254,7 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <pre :class="{wrap}">{{sol.code}}</pre><small>{{sol.timeComplexity}} · {{sol.spaceComplexity}}</small></div>
 <template v-for="s in q.sources"><a v-if="/^https:\/\//.test(s.url)" :href="s.url" target="_blank" rel="noopener noreferrer">{{s.title||t('sources')}} ↗ </a></template>
 </section>
-<footer><template v-if="me.email"><button v-for="s in statuses" :class="{active:s===q.level}" @click="mark(s)">{{t(s)}}</button></template>
+<footer :class="{progress:me.email}"><template v-if="me.email"><button v-for="s in statuses" :class="{active:s===q.level}" @click="mark(s)">{{t(s)}}</button></template>
 <button v-else @click="open('login')">{{t('signin')}} →</button></footer>
 </article>
 <article v-else>{{t('empty')}} <button @click="detail=false">{{t('back')}}</button></article>

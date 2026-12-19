@@ -11,8 +11,8 @@ services:
       MAIL_HOST: mail
       MAIL_API_KEY:
       MAIL_FROM: ${MAIL_FROM:-onboarding@resend.dev}
-      JDBC_URL: jdbc:postgresql://postgres:5432/interviews
-      DB_USER: interviews
+      JDBC_URL: ${JDBC_URL:-jdbc:postgresql://postgres:5432/interviews}
+      DB_USER: ${DB_USER:-interviews}
       DB_PASSWORD: ${DB_PASSWORD:-localonly}
       APP_ENV: test
       INSTANCE_ID: local

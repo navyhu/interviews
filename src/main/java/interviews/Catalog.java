@@ -242,14 +242,20 @@ class Catalog extends Base {
             field(source,"url");
             valid(source.get("url").asText().startsWith("https://"));
         }
-        boolean lc=!url.isBlank()||slugs.contains("leetcode");
+        String kama=item.path("kamaUrl").asText("");
+        if(item.has("kamaUrl")){
+            field(item,"kamaUrl");
+            valid(!item.has("leetcodeUrl") && slugs.contains("leetcode")
+                && kama.matches("https://kamacoder[.]com/problempage[.]php[?]pid=[1-9][0-9]*"));
+        }
+        boolean lc=kama.isEmpty() && (!url.isBlank()||slugs.contains("leetcode"));
         valid(!item.has("solutions")||item.get("solutions").isArray());
-        if(lc){
-            valid(url.matches("https://leetcode\\.(com|cn)/problems/[a-z0-9-]+/?"));
+        if(lc||!kama.isEmpty()){
+            valid(!kama.isEmpty()||url.matches("https://leetcode\\.(com|cn)/problems/[a-z0-9-]+/?"));
             valid(item.path("solutions").isArray()&&!item.path("solutions").isEmpty());
         }
         for(var sol:item.path("solutions"))for(String k:List.of("programmingLanguage","code","timeComplexity","spaceComplexity"))field(sol,k);
-        String fp=lc?"lc/"+url.split("/")[4]:slugs+"/"+translations.path("en").get("title").asText().strip().toLowerCase(Locale.ROOT);
+        String fp=!kama.isEmpty()?"kama/"+kama.substring(kama.indexOf('=')+1):lc?"lc/"+url.split("/")[4]:slugs+"/"+translations.path("en").get("title").asText().strip().toLowerCase(Locale.ROOT);
         return new Checked(item,translations,slugs,children,fp);
     }
     private static final java.util.regex.Pattern IMAGE =
@@ -418,7 +424,7 @@ class Catalog extends Base {
                         ((ObjectNode)texts.get(lang.getKey())).setAll((ObjectNode)lang.getValue());
                     });
                 }else{
-                    valid(List.of("topics","sources","solutions","leetcodeUrl","difficulty").contains(key));
+                    valid(List.of("topics","sources","solutions","leetcodeUrl","kamaUrl","difficulty").contains(key));
                     item.set(key,value);
                 }
             });

@@ -16,6 +16,7 @@ const labels = {
   filter:['筛选','Filters'],apply:['查看题目','View questions'],answer:['参考答案','Answer'],analysis:['思路分析','Explanation'],
   reveal:['查看答案','Show answer'],hide:['收起答案','Hide answer'],next:['下一题','Next'],empty:['没有符合条件的题目','No matching questions'],
   practice:['面试练习','Interview practice'],draft:['代码草稿（刷新后清空）','Code draft (cleared on refresh)'],copy:['复制','Copy'],
+  openKama:['在卡码网做题 ↗','Open KamaCoder ↗'],
   open:['在 LeetCode 做题 ↗','Open LeetCode ↗'],mark:['我的掌握程度','My progress'],signin:['登录以保存进度','Sign in to track progress'],
   create:['创建分类','Create category'],save:['保存','Save'],review:['导入需审核','Review imports'],publish:['发布','Publish'],
   key:['生成 API Key','Generate API key'],revoke:['撤销','Revoke'],pending:['待审核','Pending review'],add:['添加题目','Add question'],

@@ -23,6 +23,19 @@ class AppTest {
     @Autowired Catalog catalog;
     @MockitoBean JavaMailSender mail;
     String api="/api/v1/";
+    @Test void kamaLink(){
+        var item=(com.fasterxml.jackson.databind.node.ObjectNode)catalog.parse(db.queryForObject(
+            "select content from questions where id='sample-leetcode'",String.class));
+        item.put("externalId","kamacoder/1065");
+        item.remove("leetcodeUrl");
+        var translations=item.putObject("translations");
+        for(String lang:catalog.locales)translations.set(lang,catalog.parse(db.queryForObject(
+            "select body from translations where question_id='sample-leetcode' and locale=?",String.class,lang)));
+        item.put("kamaUrl","https://kamacoder.com/problempage.php?pid=1065");
+        org.junit.jupiter.api.Assertions.assertEquals("kama/1065",catalog.validate(item).fp());
+        item.put("kamaUrl","https://kamacoder.com.example.org/problempage.php?pid=1065");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->catalog.validate(item));
+    }
     @Test void progress() throws Exception {
         mvc.perform(get(api+"questions?locale=en")).andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Can a HashMap key change?"));
         String path=api+"me/progress/map";
