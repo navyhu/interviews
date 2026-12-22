@@ -76,7 +76,19 @@ class Auth extends Base {
     @GetMapping("/api/v1/locales") Map<?,?> languages(){return Map.of("enabledLocales",locales,"requiredLocales",locales,"defaultLocale",locales.getFirst());}
     @GetMapping("/api/v1/me") Map<?,?> me(){
         String u=user();
-        return Map.of("email",u,"admin",!u.isEmpty()&&u.equals(admin),"locale",u.isEmpty()?"":db.queryForObject("select coalesce(locale,'') from users where email=?",String.class,u));
+        Map<String,String> positions=new HashMap<>();
+        if(!u.isEmpty()) db.query("select slug,question_id from reading_position where email=?",rs->{
+            positions.put(rs.getString(1),rs.getString(2));
+        },u);
+        return Map.of("positions",positions,"email",u,"admin",!u.isEmpty()&&u.equals(admin),"locale",u.isEmpty()?"":db.queryForObject("select coalesce(locale,'') from users where email=?",String.class,u));
+    }
+    @PutMapping("/api/v1/me/position") void position(@RequestBody JsonNode body){
+        String email=loginRequired();
+        check(db.update("""
+            insert into reading_position(email,slug,question_id)
+            select ?,slug,question_id from membership where question_id=? and slug=?
+            on conflict(email,slug) do update set question_id=excluded.question_id
+            """,email,body.path("id").asText(),body.path("slug").asText())==1,400);
     }
     @PatchMapping("/api/v1/me/preferences") void preference(@RequestBody JsonNode body){
         String locale=body.path("locale").asText();check(locales.contains(locale),400);

@@ -51,10 +51,14 @@ class AppTest {
         mvc.perform(post(api+"auth/login").session(session).header("X-Interviews","1").contentType("application/json").content(data+"}")).andExpect(status().isOk());
         mvc.perform(put(path).session(session).header("X-Interviews","1").contentType("application/json").content("{\"level\":\"PARTIAL\"}")).andExpect(status().isOk());
         mvc.perform(get(api+"questions?levels=PARTIAL").session(session)).andExpect(jsonPath("$[0].id").value("map"));
+        mvc.perform(put(api+"me/position").session(session).header("X-Interviews","1")
+            .contentType("application/json").content("{\"slug\":\"java\",\"id\":\"map\"}")).andExpect(status().isOk());
+        mvc.perform(get(api+"me").session(session)).andExpect(jsonPath("$.positions.java").value("map"));
         var second=new MockHttpSession();
         db.update("insert into users(email,password_hash) values('second@example.org','unused')");
         second.setAttribute("email","second@example.org");
         second.setAttribute("revision",0);
+        mvc.perform(get(api+"me").session(second)).andExpect(jsonPath("$.positions.java").doesNotExist());
         mvc.perform(get(api+"questions?levels=PARTIAL").session(second)).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(api+"questions")).andExpect(jsonPath("$[0].level").value("UNSEEN"));
     }

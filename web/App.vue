@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,computed,reactive,onMounted,watch} from 'vue'
+import {ref,computed,reactive,onMounted,watch,nextTick} from 'vue'
 import {useI18n} from 'vue-i18n'
 import MarkdownIt from 'markdown-it'
 import {difficultyOptions} from './difficulties'
@@ -11,6 +11,77 @@ md.renderer.rules.image=(tokens,i)=>{
   return id?'<img src="/api/v1/assets/'+id+'" alt="'+md.utils.escapeHtml(tokens[i].content)+'">':''
 }
 const me=ref<any>({}), cats=ref<any[]>([]), items=ref<any[]>([])
+import Bulk from './Bulk.vue'
+const treeSearch=ref(''),search=ref('')
+const tree=computed(()=>{
+  const key=treeSearch.value.trim().toLowerCase()
+  const matches=(c:any)=>[c.slug,...Object.values(c.labels)].some(v=>String(v).toLowerCase().includes(key))
+  return cats.value.map(c=>({...c,children:matches(c)?c.subcategories:c.subcategories.filter(matches)}))
+    .filter(c=>matches(c)||c.children.length)
+})
+function bulk(action:number,c?:any){
+  const target=c?childPaths:selected
+  const options=c?c.children.map(k=>c.slug+'/'+k.slug):tree.value.map(k=>k.slug)
+  const result=new Set(target.value)
+  for(const key of options){
+    if(action===0||(action===2&&!result.has(key)))result.add(key)
+    else result.delete(key)
+  }
+  target.value=[...result]
+  if(c){
+    if(target.value.some(k=>k.startsWith(c.slug+'/'))&&!selected.value.includes(c.slug))selected.value.push(c.slug)
+  }else childPaths.value=childPaths.value.filter(k=>result.has(k.split('/')[0]))
+}
+function openCategory(parent:string){
+  search.value=''
+  selected.value=[parent]
+  childPaths.value=[]
+  expanded.value.add(parent)
+  drawer.value=false
+  nextTick(()=>{
+    resume(parent)
+    if(q.value)choose(q.value.id)
+    else detail.value=false
+  })
+}
+function resume(parent:string){
+  const rows=list.value.filter(i=>i.categorySlugs.includes(parent))
+  current.value=(rows.find(i=>i.id===me.value.positions?.[parent])||rows[0])?.id||''
+  reveal()
+}
+function reveal(){
+  if(window.innerWidth<768)return
+  nextTick(()=>document.querySelector('.list .entry.active')?.scrollIntoView({block:'nearest'}))
+}
+let saving=Promise.resolve()
+function remember(){
+  const item=q.value
+  if(!item||!me.value.email)return
+  const account=me.value
+  for(const slug of item.categorySlugs){
+    if(selected.value.length&&!selected.value.includes(slug))continue
+    if(account.positions[slug]===item.id)continue
+    account.positions[slug]=item.id
+    saving=saving.then(async()=>{
+      if(account===me.value)await api('me/position','PUT',{slug,id:item.id})
+    }).catch(()=>{if(account.positions[slug]===item.id)delete account.positions[slug]})
+  }
+}
+const left=ref(Number(localStorage.recallLeft)||215),middle=ref(Number(localStorage.recallMiddle)||320)
+function resize(e:PointerEvent,first:boolean){
+  const handle=e.currentTarget as HTMLElement
+  handle.setPointerCapture(e.pointerId)
+  const width=first?left:middle
+  const initial=width.value
+  handle.onpointermove=event=>{
+    width.value=Math.max(first?185:220,Math.min(first?420:600,initial+event.clientX-e.clientX))
+  }
+  handle.onlostpointercapture=()=>{
+    handle.onpointermove=null
+    localStorage.recallLeft=String(left.value)
+    localStorage.recallMiddle=String(middle.value)
+  }
+}
 const url=new URLSearchParams(location.search)
 const selected=ref(url.getAll('c')),levels=ref(url.getAll('l'))
 const childPaths=ref(url.getAll('s'))
@@ -26,6 +97,7 @@ function toggleParent(parent:string){
   }else{
     selected.value.push(parent)
     expanded.value.add(parent)
+    nextTick(()=>resume(parent))
   }
 }
 function toggleChild(parent:string,child:string){
@@ -75,7 +147,11 @@ const filtered=computed(()=>visibleItems.value.filter(i=>
     (!selected.value.length||selected.value.includes(parent))&&
     (!pathsForFilter.value.length||pathsForFilter.value.includes(parent+'/'+i.subcategorySlugs[parent])))&&
   (!levels.value.length||levels.value.includes(i.level))))
-const list=computed(()=>queue.value.length?queue.value.map(id=>visibleItems.value.find(i=>i.id===id)).filter(Boolean):filtered.value)
+const pool=computed(()=>queue.value.length?queue.value.map(id=>visibleItems.value.find(i=>i.id===id)).filter(Boolean):filtered.value)
+const list=computed(()=>{
+  const key=search.value.trim().toLowerCase()
+  return key?pool.value.filter(i=>(i.title+' '+i.promptMd).toLowerCase().includes(key)):pool.value
+})
 const q=computed(()=>list.value.find(i=>i.id===current.value)||list.value[0])
 const selectedLanguage=ref('')
 function languageOf(sol:any){
@@ -108,6 +184,7 @@ async function init(){
   if(!me.value.email){levels.value=[];hideExcluded.value=true}
   if(me.value.locale)locale.value=me.value.locale
   await load()
+  if(selected.value.length)resume(selected.value[0])
 }
 onMounted(init)
 async function switchLang(){
@@ -116,7 +193,7 @@ async function switchLang(){
   await load()
   if(me.value.email)await api('me/preferences','PATCH',{locale:locale.value})
 }
-function choose(id:string){current.value=id;detail.value=true;show.value=false;if(window.matchMedia('(max-width:767px)').matches)window.scrollTo(0,0)}
+function choose(id:string){current.value=id;remember();reveal();detail.value=true;show.value=false;if(window.matchMedia('(max-width:767px)').matches)window.scrollTo(0,0)}
 watch(()=>q.value?.id,()=>{show.value=false;selectedLanguage.value=''})
 watch([selected,childPaths,levels,difficulties,hideExcluded],()=>{
   const p=new URLSearchParams()
@@ -126,8 +203,10 @@ watch([selected,childPaths,levels,difficulties,hideExcluded],()=>{
   if(!hideExcluded.value)p.set('excluded','show')
   history.replaceState({},'',location.pathname+'?'+p)
   queue.value=[];current.value=''
+  if(selected.value.length)resume(selected.value[0])
 },{deep:true})
 async function shuffle(){
+  search.value=''
   const result=await api('practice/random','POST',{categories:selected.value,subcategories:pathsForFilter.value,levels:levels.value,difficulties:difficulties.value,includeExcluded:!hideExcluded.value,count:size.value,locale:locale.value})
   queue.value=result.map(i=>i.id)
   if(queue.value.length)choose(queue.value[0]);else flash(t('empty'))
@@ -183,20 +262,23 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <nav><button @click="switchLang">{{locale==='en'?'中文':'English'}}</button>
 <button v-if="me.admin" @click="open('admin')">{{t('admin')}}</button>
 <button class="primary" @click="me.email?authenticate('logout'):open('login')" :title="me.email">{{t(me.email?'logout':'login')}}</button></nav></header>
-<main :class="{reading:detail}">
+<main :style="{'--left':left+'px','--middle':middle+'px'}" :class="{reading:detail}">
 <button class="mobile" @click="drawer=true">☰　{{t('filter')}} · {{selected.length+childPaths.length+levels.length+difficulties.length}}</button>
 <div class="shade" v-if="drawer" @click="drawer=false"></div>
 <aside :class="{drawer}">
 <h3>{{t('categories')}}</h3>
 <button class="row" :class="{active:!selected.length&&!childPaths.length}" @click="selected=[];childPaths=[]">{{t('all')}} <small>{{visibleItems.length}}</small></button>
-<div v-for="c in cats" :key="c.slug">
+<input type="search" v-model="treeSearch" :placeholder="locale==='en'?'Search categories':'搜索大类或子类'">
+<Bulk @apply="bulk($event)"/>
+<div v-for="c in tree" :key="c.slug">
 <div class="tree-parent" :class="{active:selected.includes(c.slug)}">
-<label class="row"><input type="checkbox" :checked="selected.includes(c.slug)" :value="c.slug" @change="toggleParent(c.slug)">
-{{c.labels[locale]}}<small>{{pathCounts.get(c.slug)||0}}</small></label>
+<div class="row"><input type="checkbox" :aria-label="c.labels[locale]" :checked="selected.includes(c.slug)" :value="c.slug" @change="toggleParent(c.slug)">
+<button class="category-name" @click="openCategory(c.slug)">{{c.labels[locale]}}</button><small>{{pathCounts.get(c.slug)||0}}</small></div>
 <button :aria-label="c.labels[locale]+' '+t('children')" :aria-expanded="expanded.has(c.slug)" @click="toggleTree(c.slug)">{{expanded.has(c.slug)?'⌄':'›'}}</button>
 </div>
-<div class="tree-children" v-if="expanded.has(c.slug)">
-<label class="row" v-for="child in c.subcategories" :key="child.slug">
+<div class="tree-children" v-if="expanded.has(c.slug)||treeSearch.trim()">
+<Bulk v-if="c.children.length" @apply="bulk($event,c)"/>
+<label class="row" v-for="child in c.children" :key="child.slug">
 <input type="checkbox" :value="c.slug+'/'+child.slug" :checked="childPaths.includes(c.slug+'/'+child.slug)" @change="toggleChild(c.slug,child.slug)">
 {{child.labels[locale]}}<small>{{pathCounts.get(c.slug+'/'+child.slug)||0}}</small></label>
 </div>
@@ -212,7 +294,9 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <button class="primary full" @click="shuffle">⤨　{{t('random')}}</button>
 <button class="mobile full" @click="drawer=false">{{t('apply')}}</button>
 </aside>
+<button class="divider first" :aria-label="t('categories')" @pointerdown="resize($event,true)"></button>
 <section class="list">
+<input type="search" v-model="search" :placeholder="locale==='en'?'Search title or prompt':'搜索题名或题干'">
 <h3>{{t('library')}} · {{list.length}}</h3>
 <button v-if="queue.length" @click="queue=[]">{{t('end')}}</button>
 <button class="entry" v-for="(i,n) in list" :key="i.id" :class="{active:i.id===q?.id}" @click="choose(i.id)">
@@ -220,6 +304,7 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <small v-if="me.email">{{t(i.level)}}</small></button>
 <p v-if="!list.length">{{t('empty')}}</p>
 </section>
+<button class="divider" :aria-label="t('library')" @pointerdown="resize($event,false)"></button>
 <article v-if="q" :key="q.id" @click="zoom">
 <div class="bar"><button class="back" @click="detail=false">← {{t('library')}}</button>
 <small>{{index+1}} / {{list.length}} · {{t(q.difficulty)}}</small>

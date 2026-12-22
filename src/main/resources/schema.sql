@@ -127,3 +127,11 @@ update membership set child=(select p.child from cpp_placements p where p.questi
 where slug='cpp' and question_id in (select question_id from cpp_placements where child<>'general');
 update questions set revision=revision+1 where id in (select question_id from cpp_placements where child<>'general');
 drop table cpp_placements;
+
+--changeset interviews:reading-position
+create table reading_position(
+ email text references users(email) on delete cascade,
+ slug text references categories(slug) on delete cascade,
+ question_id text not null references questions(id) on delete cascade,
+ primary key(email,slug)
+);
