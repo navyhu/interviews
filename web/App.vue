@@ -127,6 +127,7 @@ const changingExclusion=ref(false)
 const statuses=['MASTERED','PARTIAL','UNFAMILIAR','UNSEEN']
 const current=ref(''),show=ref(false),drawer=ref(false),detail=ref(false),notice=ref(''),wrap=ref(false)
 const dialog=ref<HTMLDialogElement>(),mode=ref('login'),drafts=reactive<Record<string,string>>({})
+const registering=ref(false)
 const form=reactive({email:'',password:'',code:''})
 const size=ref(5),queue=ref<string[]>([]),image=ref('')
 const visibleItems=computed(()=>items.value.filter(i=>!hideExcluded.value||!i.excluded))
@@ -168,7 +169,7 @@ function flash(msg:string){notice.value=msg;clearTimeout(timer);timer=window.set
 async function api(path:string,method='GET',body?:any){
   const upload=body instanceof FormData
   const r=await fetch('/api/v1/'+path,{method,headers:{'X-Interviews':'1',...upload?{}:{'Content-Type':'application/json'}},body:upload?body:JSON.stringify(body),cache:'no-store'})
-  if(!r.ok){flash(t(r.status===429?'limit':'error')+' · '+r.status);throw Error(path)}
+  if(!r.ok){flash(t(path==='auth/register'&&r.status===409?'emailTaken':path==='auth/register'&&r.status===400?'invalidRegistration':r.status===429?'limit':'error')+' · '+r.status);throw Error(path)}
   const text=await r.text()
   return text?JSON.parse(text):null
 }
@@ -245,8 +246,12 @@ async function mark(level:string){
 }
 function open(modeName:string){mode.value=modeName;dialog.value?.showModal()}
 async function authenticate(action:string){
-  const body=action==='logout'?{}:action==='codes'?{email:form.email,purpose:mode.value==='register'?'REGISTER':'RESET_PASSWORD',locale:locale.value}:{...form}
-  await api('auth/'+action,'POST',body)
+  const body=action==='logout'?{}:action==='codes'?{email:form.email,purpose:'RESET_PASSWORD',locale:locale.value}:action==='reset-password'?{...form}:{email:form.email,password:form.password}
+  if(registering.value)return
+  registering.value=action==='register'
+  try{await api('auth/'+action,'POST',body)}
+  catch{return}
+  finally{registering.value=false}
   if(action==='codes'){flash(t('done'));return}
   form.password='';form.code=''
   if(action==='logout')for(const key in drafts)delete drafts[key]
@@ -350,9 +355,9 @@ function zoom(event:MouseEvent){if(event.target instanceof HTMLImageElement)imag
 <form v-else @submit.prevent="authenticate(mode)">
 <input type="email" required v-model="form.email" :placeholder="t('email')">
 <input type="password" required minlength="8" maxlength="128" v-model="form.password" :placeholder="t('password')">
-<div class="bar" v-if="mode!=='login'"><input required v-model="form.code" :placeholder="t('code')"><button type="button" @click="authenticate('codes')">{{t('send')}}</button></div>
-<button class="primary full">{{t(mode)}}</button>
-<template v-for="m in ['login','register','reset-password']"><button v-if="m!==mode" type="button" @click="mode=m">{{t(m)}}</button></template>
+<div class="bar" v-if="mode==='reset-password'"><input required v-model="form.code" :placeholder="t('code')"><button type="button" @click="authenticate('codes')">{{t('send')}}</button></div>
+<button :disabled="registering" class="primary full">{{t(mode)}}</button>
+<template v-for="m in ['login','register','reset-password']"><button v-if="m!==mode" :disabled="registering" type="button" @click="mode=m">{{t(m)}}</button></template>
 </form><p v-if="notice">{{notice}}</p>
 </dialog>
 <div class="toast" role="status" v-if="notice">{{notice}}</div>

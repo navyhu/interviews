@@ -94,6 +94,33 @@ class Auth extends Base {
         String locale=body.path("locale").asText();check(locales.contains(locale),400);
         db.update("update users set locale=? where email=?",locale,loginRequired());
     }
+    // Keep waiting registrations out of the shared login/reset monitor.
+    final java.util.concurrent.Semaphore registration=new java.util.concurrent.Semaphore(1);
+    @PostMapping("/api/v1/auth/register")
+    void register(@RequestBody JsonNode body){
+        write();
+        String email=body.path("email").asText("").strip().toLowerCase(Locale.ROOT);
+        String password=body.path("password").asText("");
+        check(body.path("password").isTextual()&&password.length()>=8&&password.length()<=128,400);
+        String label="[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+        String atom="[a-z0-9!#$%&'*+/=?^_`{|}~-]+";
+        check(email.length()<=254&&email.indexOf('@')<=64&&
+            email.matches(atom+"(?:\\."+atom+")*@(?:"+label+"\\.)+[a-z]{2,63}"),400);
+        check(!email.equals(admin),409);
+        check(registration.tryAcquire(),429);
+        try{
+            throttle("register/"+request.getRemoteAddr(),5);
+            try{Thread.sleep(1000);}
+            catch(InterruptedException e){
+                Thread.currentThread().interrupt();
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            check(count("select count(*) from users where email=?",email)==0,409);
+            check(db.update("insert into users(email,password_hash) values(?,?) on conflict(email) do nothing",
+                email,passwords.encode(password))==1,409);
+        }finally{registration.release();}
+    }
+
     @PostMapping("/api/v1/auth/{action}")
     synchronized void auth(@PathVariable String action,@RequestBody JsonNode body){
         write();
@@ -104,10 +131,10 @@ class Auth extends Base {
         boolean exists=count("select count(*) from users where email=?",email)>0;
         long now=System.currentTimeMillis();
         if(action.equals("codes")){
-            String purpose=body.path("purpose").asText("REGISTER");
-            check(List.of("REGISTER","RESET_PASSWORD").contains(purpose),400);
+            String purpose=body.path("purpose").asText("");
+            check(purpose.equals("RESET_PASSWORD"),400);
             throttle("send/"+email,1);
-            if(exists==purpose.equals("REGISTER"))return;
+            if(!exists&&!email.equals(admin))return;
             String code=String.valueOf(random.nextInt(900000)+100000);
             db.update("insert into codes values(?,?,?,?,0) on conflict(email,purpose) do update set digest=excluded.digest,sent=excluded.sent,attempts=0",
                 email,purpose,hash(pepper+email+purpose+code),now);
@@ -133,14 +160,13 @@ class Auth extends Base {
             session.setAttribute("revision",count("select revision from users where email=?",email));
             return;
         }
-        check(action.equals("register")||action.equals("reset-password"),404);
-        boolean register=action.equals("register");
-        String purpose=register?"REGISTER":"RESET_PASSWORD";
+        check(action.equals("reset-password"),404);
+        String purpose="RESET_PASSWORD";
         db.update("update codes set attempts=attempts+1 where email=? and purpose=?",email,purpose);
         tx.executeWithoutResult(t->{
             check(db.update("delete from codes where email=? and purpose=? and digest=? and sent>? and attempts<=5",
                 email,purpose,hash(pepper+email+purpose+body.path("code").asText()),now-300000)==1,400);
-            if(register)db.update("insert into users(email,password_hash) values(?,?)",email,passwords.encode(password));
+            if(!exists&&email.equals(admin))db.update("insert into users(email,password_hash) values(?,?)",email,passwords.encode(password));
             else db.update("update users set password_hash=?,revision=revision+1 where email=?",passwords.encode(password),email);
         });
     }

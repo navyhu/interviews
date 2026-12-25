@@ -36,17 +36,37 @@ class AppTest {
         item.put("kamaUrl","https://kamacoder.com.example.org/problempage.php?pid=1065");
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->catalog.validate(item));
     }
+    @Autowired Auth auth;
+    @Test void registrationLimits() throws Exception {
+        String ip="192.0.2.1";
+        var request=post(api+"auth/register").with(r->{r.setRemoteAddr(ip);return r;})
+            .header("X-Interviews","1").contentType("application/json")
+            .content("{\"email\":\"busy@example.org\",\"password\":\"test123456\"}");
+        auth.registration.acquire();
+        try{
+            mvc.perform(request).andExpect(status().isTooManyRequests());
+        }finally{auth.registration.release();}
+        for(int i=0;i<5;i++)auth.throttle("register/"+ip,5);
+        mvc.perform(request).andExpect(status().isTooManyRequests());
+    }
+
     @Test void progress() throws Exception {
         mvc.perform(get(api+"questions?locale=en")).andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Can a HashMap key change?"));
         String path=api+"me/progress/map";
         mvc.perform(put(path).header("X-Interviews","1").contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
         String data="{\"email\":\"test@example.org\",\"password\":\"test123456\"";
-        mvc.perform(post(api+"auth/codes").header("X-Interviews","1").contentType("application/json").content(data+"}")).andExpect(status().isOk());
+        var form=data+"}";
+        String register=api+"auth/register";
+        mvc.perform(post(register).header("X-Interviews","1").contentType("application/json").content(form.replace("test@","test..@"))).andExpect(status().isBadRequest());
+        mvc.perform(post(register).header("X-Interviews","1").contentType("application/json").content(form)).andExpect(status().isOk());
+        mvc.perform(post(register).header("X-Interviews","1").contentType("application/json").content(form.replace("test@"," TEST@"))).andExpect(status().isConflict());
+        mvc.perform(post(api+"auth/codes").header("X-Interviews","1").contentType("application/json").content(form)).andExpect(status().isBadRequest());
+        verifyNoInteractions(mail);
+        mvc.perform(post(api+"auth/codes").header("X-Interviews","1").contentType("application/json").content(data+",\"purpose\":\"RESET_PASSWORD\"}")).andExpect(status().isOk());
         var sent=ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mail).send(sent.capture());
-        var form=data+",\"code\":\""+sent.getValue().getText().substring(0,6)+"\"}";
-        mvc.perform(post(api+"auth/register").header("X-Interviews","1").contentType("application/json").content(form)).andExpect(status().isOk());
-        mvc.perform(post(api+"auth/register").header("X-Interviews","1").contentType("application/json").content(form)).andExpect(status().isBadRequest());
+        mvc.perform(post(api+"auth/reset-password").header("X-Interviews","1").contentType("application/json")
+            .content(data+",\"code\":\""+sent.getValue().getText().substring(0,6)+"\"}")).andExpect(status().isOk());
         var session=new MockHttpSession();
         mvc.perform(post(api+"auth/login").session(session).header("X-Interviews","1").contentType("application/json").content(data+"}")).andExpect(status().isOk());
         mvc.perform(put(path).session(session).header("X-Interviews","1").contentType("application/json").content("{\"level\":\"PARTIAL\"}")).andExpect(status().isOk());

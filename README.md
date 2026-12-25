@@ -10,7 +10,7 @@ Vue 3 + TypeScript + Vue I18n，Spring Boot 3 + Java 21，Liquibase 管理 SQLit
 docker compose up --build
 ```
 
-打开 [题库](http://localhost:8080)，访客可阅读、筛选分类及随机练习。首次启动自带六道双语示例。使用 admin@example.com 注册，去 [Mailpit](http://localhost:8025) 查看本地验证码，设置至少八位密码后登录。其他邮箱注册为普通用户。Mailpit 会接收所有测试邮件，本地配置只供本人测试，切勿公开映射端口。
+打开 [题库](http://localhost:8080)，访客可阅读、筛选分类及随机练习。首次启动自带六道双语示例。管理员首次使用 admin@example.com 选择「重设密码」，去 [Mailpit](http://localhost:8025) 查看本地验证码，设置至少八位密码后登录。普通用户只需邮箱和密码即可注册，不验证邮箱归属。Mailpit 会接收所有测试邮件，本地配置只供本人测试，切勿公开映射端口。
 
 Compose 默认使用 SQLite。切换数据库前停止原实例，保留数据卷。
 
@@ -23,7 +23,7 @@ DB_TYPE=postgresql docker compose --profile postgres up --build
 
 ## 开发和验证
 
-需要 JDK 21、Maven 3.9、Node 22 以上。应用默认连接 localhost:1025 的 SMTP，注册测试可单独启动邮件容器并映射端口。
+需要 JDK 21、Maven 3.9、Node 22 以上。应用默认连接 localhost:1025 的 SMTP，重设密码测试可单独启动邮件容器并映射端口。
 
 ```sh
 docker compose run --rm -d -p 127.0.0.1:1025:1025 mail

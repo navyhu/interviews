@@ -10,6 +10,8 @@ const labels = {
   excludedNotice:['已从我的练习中排除','Excluded from my practice'],restoredNotice:['已恢复到我的练习','Restored to my practice'],
   library:['题库','Library'],login:['登录','Sign in'],register:['注册','Register'],logout:['退出','Sign out'],
   'reset-password':['重设密码','Reset password'],send:['获取验证码','Send code'],code:['验证码','Verification code'],
+  emailTaken:['该邮箱已注册或已保留，请登录或重设密码','Email already registered or reserved. Sign in or reset your password.'],
+  invalidRegistration:['请检查邮箱格式，密码需为 8 至 128 位','Check your email format and use an 8–128 character password.'],
   password:['密码（至少 8 位）','Password (8+ characters)'],email:['邮箱','Email'],admin:['管理','Manage'],
   categories:['面试分类','Categories'],levels:['掌握程度','Mastery'],all:['全部','All'],random:['随机练习','Shuffle'],
   MASTERED:['完全掌握','Mastered'],PARTIAL:['部分掌握','Learning'],UNFAMILIAR:['不熟悉','Unfamiliar'],UNSEEN:['未标记','Unmarked'],
